@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
 import type { Tx } from '../../db/con-usuario.ts'
 import { accounts, categories, transactions } from '../../db/schema.ts'
-import { finDeMes, inicioDeMes, sumarMeses } from '../../lib/fechas.ts'
+import { finDeMes, inicioDeMes, sumarDias, sumarMeses } from '../../lib/fechas.ts'
+import { crearProgramacion } from '../programaciones/servicio.ts'
+import { fechasDe } from '../programaciones/recurrencia.ts'
 import { ErrorDeUso } from '../../lib/error-de-uso.ts'
 
 // [día, tipo, descripción, categoría, importes por mes (se repiten), forma]
@@ -25,7 +27,9 @@ const PLANTILLA: Plantilla[] = [
 export const tieneDemo = async (tx: Tx) => (await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.isDemo, true)).limit(1)).length > 0
 export const eliminarDemo = (tx: Tx) => tx.execute(sql`select delete_demo_data()`)
 
-/** Seis meses de historia hasta hoy; lo que falta del mes queda pendiente. */
+const esFija = (p: Plantilla) => p[5] === 'fixed' || p[2] === 'Salario'
+
+/** Seis meses de historia hasta hoy. Lo fijo sigue como programación; el resto del mes queda pendiente. */
 export async function cargarDemo(tx: Tx, userId: string, hoy: string) {
   await tx.execute(sql`select 1 from users where id = ${userId} for update`)
   if (await tieneDemo(tx)) throw new ErrorDeUso('Los datos de demostración ya están cargados.')
@@ -44,10 +48,15 @@ export async function cargarDemo(tx: Tx, userId: string, hoy: string) {
     const filas = PLANTILLA.map(([d, kind, description, cat, importes, expenseType, donde]) => ({
       userId, accountId: cuenta[donde], currency: 'DOP', kind, direction: kind === 'income' ? 1 : -1, amount: String(importes[m % importes.length]),
       status: dia(d) <= hoy ? 'completed' as const : 'pending' as const, occurredOn: dia(d), description, categoryId: cats.get(`${kind}:${cat}`) ?? null, expenseType, idempotencyKey: randomUUID(),
-    })).filter((x) => x.amount !== '0')
+    })).filter((x, i) => x.amount !== '0' && (x.status === 'completed' || !esFija(PLANTILLA[i]!)))
     const mover = (a: string, monto: string, d: number) => dia(d) <= hoy ? tx.execute(sql`select create_transfer(${randomUUID()}, ${cuenta.banco}, ${a}, ${monto}, ${monto}, ${dia(d)}::date)`) : null
     await mover(cuenta.efectivo, '7000', 2)
     await tx.insert(transactions).values(filas)
     await mover(ahorro, '3000', 16)
+  }
+  for (const [d, kind, description, cat, importes] of PLANTILLA.filter(esFija)) {
+    const calendario = { startsOn: inicioDeMes(hoy), intervalCount: 1, intervalUnit: 'month' as const, anchorDay: d, endsOn: null }
+    const startsOn = fechasDe(calendario, sumarDias(hoy, 1), sumarMeses(hoy, 2))[0]!
+    await crearProgramacion(tx, userId, randomUUID(), { ...calendario, startsOn, kind, description, amount: String(importes[0]), isVariableAmount: false, accountId: cuenta.banco, categoryId: cats.get(`${kind}:${cat}`)!, frequency: 'monthly', createsPending: true, reminderDays: null }, hoy)
   }
 }

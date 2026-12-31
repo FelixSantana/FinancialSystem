@@ -1,5 +1,5 @@
 'use client'
-import { ArrowDownLeft, ArrowUpRight, LayoutDashboard, List, LogOut, Menu, Settings, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, LayoutDashboard, List, LogOut, Menu, Repeat, Settings, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRef } from 'react'
@@ -10,6 +10,7 @@ import { Logo } from './logo'
 const SECCIONES = [
   { href: '/inicio', texto: 'Inicio', Icono: LayoutDashboard }, { href: '/movimientos', texto: 'Movimientos', Icono: List },
   { href: '/ingresos', texto: 'Ingresos', Icono: ArrowDownLeft }, { href: '/gastos', texto: 'Gastos', Icono: ArrowUpRight },
+  { href: '/calendario', texto: 'Calendario financiero', Icono: CalendarDays }, { href: '/programaciones', texto: 'Programaciones', Icono: Repeat },
   { href: '/cuentas', texto: 'Cuentas', Icono: Wallet }, { href: '/configuracion', texto: 'Configuración', Icono: Settings },
 ]
 
@@ -24,7 +25,7 @@ function Contenido({ nombre, alElegir }: { nombre: string; alElegir?: () => void
   </>
 }
 
-export const BarraLateral = ({ nombre }: { nombre: string }) => <aside className="sticky top-0 hidden h-dvh flex-col gap-8 overflow-y-auto bg-marino p-5 text-white lg:flex"><Logo /><Contenido nombre={nombre} /></aside>
+export const BarraLateral = ({ nombre }: { nombre: string }) => <aside className="sticky top-0 hidden h-dvh flex-col gap-8 overflow-y-auto bg-marino px-4 py-5 text-white lg:flex"><Logo /><Contenido nombre={nombre} /></aside>
 
 export function MenuMovil({ nombre }: { nombre: string }) {
   const d = useRef<HTMLDialogElement>(null), cerrar = () => d.current?.close()

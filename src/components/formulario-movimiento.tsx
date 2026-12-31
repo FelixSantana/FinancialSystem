@@ -10,10 +10,10 @@ type Clase = 'income' | 'expense'
 export type Inicial = { id?: string; description: string; amount: string; occurredOn: string; accountId: string; categoryId: string | null; subcategoryId: string | null; paymentMethodId: string | null; status: 'pending' | 'completed' | 'cancelled'; expenseType: string | null; incomeSource: string | null; notes: string | null }
 const ULTIMA = 'finanzas:ultima-cuenta'
 
-export function FormularioMovimiento({ clase, catalogo, hoy, inicial, alGuardar }: { clase: Clase; catalogo: Catalogo; hoy: string; inicial?: Inicial; alGuardar?: () => void }) {
+export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial = hoy, inicial, alGuardar }: { fecha?: string; clase: Clase; catalogo: Catalogo; hoy: string; inicial?: Inicial; alGuardar?: () => void }) {
   const router = useRouter(), gasto = clase === 'expense', editando = !!inicial?.id
   const cuentas = catalogo.cuentas.filter((c) => c.status === 'active' || c.id === inicial?.accountId)
-  const [fecha, setFecha] = useState(inicial?.occurredOn ?? hoy), [estadoMov, setEstadoMov] = useState(inicial?.status ?? 'completed')
+  const [fecha, setFecha] = useState(inicial?.occurredOn ?? fechaInicial), [estadoMov, setEstadoMov] = useState(inicial?.status ?? (fechaInicial > hoy ? 'pending' : 'completed'))
   const [cuenta, setCuenta] = useState(inicial?.accountId ?? cuentas[0]?.id ?? ''), [categoria, setCategoria] = useState(inicial?.categoryId ?? '')
   // Solo es una comodidad de este navegador: preselecciona la cuenta usada la última vez.
   useEffect(() => { if (inicial) return; try { const u = localStorage.getItem(ULTIMA); if (u && cuentas.some((c) => c.id === u)) setCuenta(u) } catch {} }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,7 +45,7 @@ export function FormularioMovimiento({ clase, catalogo, hoy, inicial, alGuardar 
   )
 }
 
-export function FormularioTransferencia({ catalogo, hoy, alGuardar }: { catalogo: Catalogo; hoy: string; alGuardar: () => void }) {
+export function FormularioTransferencia({ catalogo, hoy, fecha = hoy, alGuardar }: { fecha?: string; catalogo: Catalogo; hoy: string; alGuardar: () => void }) {
   const cuentas = catalogo.cuentas.filter((c) => c.status === 'active' && !c.isLiability)
   const [de, setDe] = useState(cuentas[0]?.id ?? ''), [a, setA] = useState(cuentas[1]?.id ?? '')
   const { enviar, enviando, estado } = useEnvio(accionTransferir, alGuardar)
@@ -58,7 +58,7 @@ export function FormularioTransferencia({ catalogo, hoy, alGuardar }: { catalogo
       <Campo nombre="toAccountId" etiqueta="Entra en" estado={estado}>{(p) => <select {...p} value={a} onChange={(e) => setA(e.target.value)}>{opciones}</select>}</Campo>
       <Campo nombre="fromAmount" etiqueta={`Importe (${mDe})`} estado={estado}>{(p) => <input {...p} inputMode="decimal" autoComplete="off" placeholder="0.00" className="campo text-xl font-semibold tabular-nums" />}</Campo>
       {mDe !== mA && <Campo nombre="toAmount" etiqueta={`Llega (${mA})`} estado={estado} ayuda="Lo que realmente recibe la cuenta de destino.">{(p) => <input {...p} inputMode="decimal" autoComplete="off" placeholder="0.00" className="campo text-xl font-semibold tabular-nums" />}</Campo>}
-      <Campo nombre="occurredOn" etiqueta="Fecha" estado={estado}>{(p) => <input {...p} type="date" max={hoy} defaultValue={hoy} />}</Campo>
+      <Campo nombre="occurredOn" etiqueta="Fecha" estado={estado}>{(p) => <input {...p} type="date" max={hoy} defaultValue={fecha > hoy ? hoy : fecha} />}</Campo>
       <Campo nombre="notes" etiqueta="Notas" estado={estado} className="sm:col-span-2">{(p) => <input {...p} maxLength={1000} />}</Campo>
       <div className="grid gap-3 sm:col-span-2"><p className="text-sm text-tenue">Una transferencia entre tus cuentas no cuenta como ingreso ni como gasto.</p><ErrorGeneral estado={estado} /><button className="boton" disabled={enviando}>{enviando ? 'Guardando…' : 'Transferir'}</button></div>
     </form>

@@ -14,6 +14,7 @@ const MENSAJES: Record<string, string> = {
   FP009: 'La transferencia no cuadra entre las dos cuentas.',
   FP010: 'Para cerrar la cuenta, su saldo debe ser cero.',
   FP011: 'El tipo de cuenta no permite esta operación.',
+  FP012: 'Un compromiso solo queda ejecutado cuando confirmas su movimiento.',
 }
 const UNICOS: Record<string, string> = {
   accounts_name_uq: 'Ya tienes una cuenta con ese nombre.',

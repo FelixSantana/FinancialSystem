@@ -8,7 +8,8 @@ import { agregarAlCatalogo, archivarEnCatalogo, leerCatalogo } from '../../src/m
 import { ajustarSaldo, verCuenta } from '../../src/modules/cuentas/servicio.ts'
 import { cargarDemo, eliminarDemo } from '../../src/modules/demo/servicio.ts'
 import { leerFiltros, movimiento, transferencia, type Movimiento } from '../../src/modules/movimientos/esquema.ts'
-import { crearMovimiento, crearTransferencia, editarMovimiento, ejecutarMovimiento, eliminarMovimiento, listarMovimientos, proximosCompromisos, verMovimiento } from '../../src/modules/movimientos/servicio.ts'
+import { crearMovimiento, crearTransferencia, editarMovimiento, ejecutarMovimiento, eliminarMovimiento, listarMovimientos, verMovimiento } from '../../src/modules/movimientos/servicio.ts'
+import { proximosCompromisos } from '../../src/modules/calendario/servicio.ts'
 import { flujo, gastosPorCategoria, indicadores, rangoDe } from '../../src/modules/resumen/servicio.ts'
 import { abrir, falla } from '../apoyo.ts'
 

@@ -1,4 +1,4 @@
-import { Copy } from 'lucide-react'
+import { Copy, Repeat } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
@@ -37,7 +37,7 @@ export default async function Detalle({ params }: { params: Promise<{ id: string
             <p className="text-tenue sm:col-span-2">{m.kind === 'opening' ? 'El saldo inicial no se edita. Para corregirlo, ajusta el saldo desde la cuenta.' : m.transferId ? 'Para corregir una transferencia, elimínala y regístrala de nuevo. Se revierten las dos cuentas a la vez.' : 'Un ajuste no se edita. Puedes eliminarlo y hacer otro.'}</p></dl>}
       </section>
       <div className="grid gap-6">
-        {m.kind !== 'opening' && <section className="panel grid gap-3 p-5"><h2 className="font-bold">Acciones</h2>{m.status === 'pending' && cuenta?.status === 'active' && <Confirmar id={m.id} ingreso={m.kind === 'income'} grande />}{editable && <Link href={`/movimientos/nuevo?de=${m.id}`} className="boton-2"><Copy size={18} aria-hidden />Duplicar</Link>}<EliminarMovimiento id={m.id} transferencia={!!m.transferId} volver={m.kind === 'income' ? '/ingresos' : m.kind === 'expense' ? '/gastos' : '/movimientos'} /></section>}
+        {m.kind !== 'opening' && <section className="panel grid gap-3 p-5"><h2 className="font-bold">Acciones</h2>{m.status === 'pending' && cuenta?.status === 'active' && <Confirmar movimiento={m.id} ingreso={m.kind === 'income'} importe={m.variable ? m.amount : null} hoy={hoy} grande />}{editable && <Link href={`/movimientos/nuevo?de=${m.id}`} className="boton-2"><Copy size={18} aria-hidden />Duplicar</Link>}{editable && (m.regla ? <Link href={`/programaciones/${m.regla}`} className="boton-2"><Repeat size={18} aria-hidden />Ver programación</Link> : <Link href={`/programaciones/nueva?de=${m.id}`} className="boton-2"><Repeat size={18} aria-hidden />Convertir en recurrente</Link>)}<EliminarMovimiento id={m.id} transferencia={!!m.transferId} volver={m.kind === 'income' ? '/ingresos' : m.kind === 'expense' ? '/gastos' : '/movimientos'} /></section>}
         <Adjuntos movimiento={m.id} lista={m.adjuntos} />
         <section className="panel p-5"><h2 className="font-bold">Historial</h2><ol className="mt-3 grid gap-3">{m.historial.map((h) => { const c = h.action === 'update' ? cambios(h.before as Json, h.after as Json) : []; return <li key={h.id}><time dateTime={h.createdAt.toISOString()} className="text-sm text-tenue">{new Intl.DateTimeFormat('es-DO', { timeZone: perfil.timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(h.createdAt)}</time><p className="break-words">{h.action === 'insert' ? 'Registrado' : c.length ? `Cambió ${c.join('; ')}` : 'Cambió otros detalles'}</p></li> })}</ol></section>
       </div>

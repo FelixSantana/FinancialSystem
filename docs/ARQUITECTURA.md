@@ -28,6 +28,9 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 9. **Las comparaciones del dashboard son equivalentes.** Ingresos y gastos se comparan con los mismos días del mes anterior; los saldos, con su cierre. Sin dato anterior no se muestra porcentaje.
 10. **Los datos de demostración viven en cuentas marcadas `is_demo`**, y un trigger marca todo lo que se registra en ellas. `delete_demo_data()` es la única operación que borra movimientos físicamente, y antes devuelve el saldo a las cuentas reales.
 11. **`credit_card_transactions` es una vista**, no una tabla: duplicar los consumos permitiría que las dos copias se contradijeran.
+12. **Las ocurrencias se guardan, no se calculan al vuelo.** Se genera un año por adelantado con clave única (programación, fecha). Se completan en la primera visita de cada día (`sincronizar`), sin tareas externas: si pasan semanas sin entrar, aparece todo lo atrasado, sin pagarlo. Cada ocurrencia copia los datos de su programación, así que editarla no reescribe lo anterior.
+13. **La ocurrencia refleja a su movimiento.** Un trigger la mueve entre pendiente, ejecutada y cancelada, y la base rechaza una ejecutada sin movimiento confirmado. Siete días antes se crea el movimiento pendiente, salvo que la programación pida confirmación manual.
+14. **`commitments` es la única lista de lo que falta por cobrar o pagar**: une pendientes y programados sin repetirlos. De ahí salen el disponible, el calendario, el dashboard y los avisos.
 
 ## 2. Módulos y dependencias
 
@@ -139,8 +142,8 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 |---|---|---|---|
 | 1. Arquitectura | Base de datos, seguridad, autenticación, reglas | Las reglas pasan pruebas contra PostgreSQL | Hecha |
 | 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Hecha. El menú muestra solo los módulos que funcionan; el resumen de metas llega con la Fase 5 |
-| 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Hecha. «Convertir en recurrente» llega con la Fase 4 |
-| 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Tablas listas |
+| 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Hecha. |
+| 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Hecha. Los avisos y fechas de tarjetas, préstamos y presupuestos llegan con la Fase 5 |
 | 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Tablas y reglas básicas listas |
 | 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Pendiente |
 | 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
@@ -155,9 +158,9 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Saldos corruptos por operaciones simultáneas | Actualización atómica y bloqueo en orden fijo | Probado |
 | Errores de redondeo | `NUMERIC(18,2)`; en TypeScript, texto o Decimal | Probado |
 | Presentar dinero esperado como disponible | Conceptos separados desde la base | Probado |
-| Un cobro del día 31 que se desplaza después de febrero | `anchor_day` conserva el día original | Diseñado, Fase 4 |
+| Un cobro del día 31 que se desplaza después de febrero | `anchor_day` conserva el día original y cada fecha se calcula desde el inicio | Probado |
 | Mezclar monedas en un total | Resumen por moneda; tasas con fecha | Resumen probado; conversión en Fase 6 |
-| Una programación editada reescribe el pasado | Lo ejecutado es un movimiento independiente | Diseñado, Fase 4 |
+| Una programación editada reescribe el pasado | Lo ejecutado es un movimiento independiente y la base impide cambiar su ocurrencia | Probado |
 
 ### Técnicos
 

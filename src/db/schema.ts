@@ -51,6 +51,8 @@ export const users = pgTable('users', {
   dateFormat: text('date_format').notNull().default('DD/MM/YYYY'),
   theme: themePreference('theme').notNull().default('light'),
   reminderDays: smallint('reminder_days').array().notNull().default(sql`'{7,3,1}'`),
+  // Último día en que se generaron ocurrencias y avisos para este usuario.
+  syncedOn: date('synced_on'),
   ...tiempos(),
 })
 
@@ -169,6 +171,8 @@ export const recurringRules = pgTable('recurring_rules', {
   // Día original (1-31). Se conserva para que un cobro del 31 vuelva al 31 después de febrero.
   anchorDay: smallint('anchor_day'),
   startsOn: date('starts_on').notNull(),
+  // Desde cuándo se generan ocurrencias: cambia al editar o reanudar, sin tocar el historial.
+  generateFrom: date('generate_from').notNull(),
   endsOn: date('ends_on'),
   createsPending: boolean('creates_pending').notNull().default(true),
   isUncertain: boolean('is_uncertain').notNull().default(false),
@@ -191,6 +195,11 @@ export const scheduledOccurrences = pgTable('scheduled_occurrences', {
   ruleId: uuid('rule_id').notNull(),
   dueOn: date('due_on').notNull(),
   amount: dinero('amount').notNull(),
+  // Copia de la programación al generarla: editarla después no cambia lo que ya existe.
+  accountId: uuid('account_id').notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  categoryId: uuid('category_id'),
+  description: text('description').notNull(),
   status: occurrenceStatus('status').notNull().default('scheduled'),
   resolvedAt: instante('resolved_at'),
   ...tiempos(),
@@ -199,6 +208,8 @@ export const scheduledOccurrences = pgTable('scheduled_occurrences', {
   unique('occurrences_rule_day_uq').on(t.ruleId, t.dueOn),
   index('occurrences_due_idx').on(t.userId, t.status, t.dueOn),
   foreignKey({ name: 'occurrences_rule_fk', columns: [t.userId, t.ruleId], foreignColumns: [recurringRules.userId, recurringRules.id] }),
+  foreignKey({ name: 'occurrences_account_fk', columns: [t.userId, t.accountId, t.currency], foreignColumns: [accounts.userId, accounts.id, accounts.currency] }),
+  foreignKey({ name: 'occurrences_category_fk', columns: [t.userId, t.categoryId], foreignColumns: [categories.userId, categories.id] }),
   check('occurrences_amount', sql`${t.amount} > 0`),
 ])
 

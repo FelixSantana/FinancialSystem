@@ -4,18 +4,20 @@ import { useState } from 'react'
 import { accionAgregar, accionArchivar, accionRenombrar } from '@/modules/catalogos/acciones'
 import type { Catalogo } from '@/modules/catalogos/servicio'
 import { accionCargarDemo, accionEliminarDemo, accionPerfil } from '@/modules/perfil/acciones'
+import { CasillasAviso } from './casillas-aviso'
 import { BotonAccion, Campo, ErrorGeneral, useEnvio } from './formulario'
 
-export function Preferencias({ nombre, tema }: { nombre: string; tema: string }) {
+export function Preferencias({ nombre, tema, avisos }: { nombre: string; tema: string; avisos: number[] }) {
   const { enviar, enviando, estado } = useEnvio(accionPerfil)
   return <form onSubmit={enviar} noValidate className="panel grid gap-4 p-6"><h2 className="text-lg font-bold">Preferencias</h2>
     <Campo nombre="displayName" etiqueta="Tu nombre" estado={estado}>{(p) => <input {...p} maxLength={80} defaultValue={nombre} autoComplete="name" />}</Campo>
     <Campo nombre="theme" etiqueta="Tema" estado={estado}>{(p) => <select {...p} defaultValue={tema}><option value="light">Claro</option><option value="dark">Oscuro</option><option value="system">Según el dispositivo</option></select>}</Campo>
+    <CasillasAviso leyenda="Avisarme de pagos y cobros" elegidos={avisos} />
     <ErrorGeneral estado={estado} /><button className="boton justify-self-start" disabled={enviando}>Guardar</button></form>
 }
 
 export function Demostracion({ cargada }: { cargada: boolean }) {
-  return <section className="panel p-6"><h2 className="text-lg font-bold">Datos de demostración</h2><p className="mb-4 mt-1 text-tenue">{cargada ? 'Hay tres cuentas de ejemplo con seis meses de movimientos ficticios.' : 'Carga tres cuentas de ejemplo con seis meses de movimientos ficticios para probar el sistema.'}</p>
+  return <section className="panel p-6"><h2 className="text-lg font-bold">Datos de demostración</h2><p className="mb-4 mt-1 text-tenue">{cargada ? 'Hay tres cuentas de ejemplo con seis meses de movimientos ficticios y programaciones.' : 'Carga tres cuentas de ejemplo con seis meses de movimientos ficticios y programaciones para probar el sistema.'}</p>
     {cargada ? <BotonAccion className="boton-2 text-gasto-texto" accion={accionEliminarDemo} pregunta="¿Eliminar los datos de demostración?" detalle="Se borran las cuentas de ejemplo y todo lo registrado en ellas, también lo que hayas agregado tú. Tus cuentas reales no cambian." confirmar="Eliminar"><Trash2 size={18} aria-hidden />Eliminar datos de demostración</BotonAccion> : <CargarDemo />}</section>
 }
 export const CargarDemo = () => <BotonAccion accion={accionCargarDemo}>Cargar datos de demostración</BotonAccion>

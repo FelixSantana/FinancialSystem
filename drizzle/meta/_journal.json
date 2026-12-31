@@ -36,6 +36,20 @@
       "when": 1798754304742,
       "tag": "0004_nucleo_financiero",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798755056306,
+      "tag": "0005_programaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798755056842,
+      "tag": "0006_reglas_programaciones",
+      "breakpoints": true
     }
   ]
 }

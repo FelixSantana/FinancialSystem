@@ -4,11 +4,13 @@ import Form from 'next/form'
 import Link from 'next/link'
 import { CargarDemo } from '@/components/configuracion'
 import { GraficoCategorias, GraficoFlujo } from '@/components/graficos'
-import { Etiqueta, Importe, Tabla } from '@/components/movimientos'
+import { FilaCompromiso } from '@/components/compromisos'
+import { Tabla } from '@/components/movimientos'
 import { formatoDinero } from '@/lib/dinero'
 import { esFecha, fechaCorta, finDeMes, formatoFecha, mesCorto, sumarDias } from '@/lib/fechas'
 import { leerFiltros } from '@/modules/movimientos/esquema'
-import { listarMovimientos, proximosCompromisos } from '@/modules/movimientos/servicio'
+import { proximosCompromisos } from '@/modules/calendario/servicio'
+import { listarMovimientos } from '@/modules/movimientos/servicio'
 import { flujo, gastosPorCategoria, granoDe, indicadores, PERIODOS, rangoDe, resumenFinanciero, type Indicador, type Periodo } from '@/modules/resumen/servicio'
 import { contexto } from '@/server/contexto'
 import { conUsuario } from '@/server/db'
@@ -57,7 +59,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
       <section className="panel flex flex-wrap items-end justify-between gap-4 p-4"><nav aria-label="Período de los gráficos" className="flex flex-wrap gap-1">{Object.entries(PERIODOS).map(([k, t]) => { const a = !propio && k === periodo; return <Link key={k} scroll={false} href={url({ periodo: k })} aria-current={a ? 'true' : undefined} className={`grid h-11 place-items-center rounded-lg px-3.5 font-semibold ${a ? 'bg-azul text-white' : 'hover:bg-suave'}`}>{t}</Link> })}</nav>
         <Form action="/inicio" scroll={false} className="flex flex-wrap items-end gap-2 text-sm font-medium">{moneda !== perfil.baseCurrency && <input type="hidden" name="moneda" value={moneda} />}<label>Desde<input key={rango.desde} id="desde" name="desde" type="date" required defaultValue={rango.desde} className="campo mt-0.5" /></label><label>Hasta<input key={rango.hasta} id="hasta" name="hasta" type="date" required defaultValue={rango.hasta} className="campo mt-0.5" /></label><button className="boton-2">Ver período</button></Form></section>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"><div className="grid min-w-0 gap-6"><section className="panel p-5"><h2 className="text-lg font-bold">Ingresos y gastos</h2><p className="mb-3 text-tenue">Del {formatoFecha(rango.desde)} al {formatoFecha(rango.hasta)}</p><GraficoFlujo puntos={puntos} moneda={moneda} /></section>
-          <section className="panel p-5"><h2 className="text-lg font-bold">Próximos compromisos</h2><p className="text-tenue">Pendientes hasta el {formatoFecha(sumarDias(hoy, 30))}</p>{r.proximos.length ? <ul className="mt-2 divide-y divide-borde">{r.proximos.map((m) => <li key={m.id}><Link href={`/movimientos/${m.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-3 hover:underline"><span className="font-medium break-words">{m.description}</span><Importe m={m} /><span className="text-sm text-tenue">{formatoFecha(m.occurredOn)}</span><span className="justify-self-end"><Etiqueta m={m} hoy={hoy} /></span></Link></li>)}</ul> : <p className="mt-4 text-tenue">No tienes cobros ni pagos pendientes.</p>}</section></div>
+          <section className="panel p-5"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">Próximos compromisos</h2><Link href="/calendario" className="enlace">Ver calendario</Link></div><p className="text-tenue">Pendientes hasta el {formatoFecha(sumarDias(hoy, 30))}</p>{r.proximos.length ? <ul className="mt-2 divide-y divide-borde">{r.proximos.map((m) => <li key={m.ocurrencia ?? m.movimiento}><FilaCompromiso m={m} hoy={hoy} /></li>)}</ul> : <p className="mt-4 text-tenue">No tienes cobros ni pagos pendientes.</p>}</section></div>
         <section className="panel p-5"><h2 className="mb-4 text-lg font-bold">Gastos por categoría</h2>{cats.length ? <GraficoCategorias datos={cats} total={total} moneda={moneda} /> : <p className="text-tenue">No hay gastos pagados en este período.</p>}</section></div>
       <section className="panel"><div className="flex items-center justify-between p-5 pb-2"><h2 className="text-lg font-bold">Últimos movimientos</h2><Link href="/movimientos" className="enlace">Ver todos</Link></div><Tabla filas={r.ultimos} hoy={hoy} confirmar={false} /></section>
     </div>

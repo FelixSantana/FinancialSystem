@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm'
 import type { Tx } from '../../db/con-usuario.ts'
-import { accounts, auditLogs, categories, paymentMethods, subcategories, transactionAttachments, transactions as t, transfers } from '../../db/schema.ts'
+import { accounts, auditLogs, categories, paymentMethods, recurringRules, scheduledOccurrences, subcategories, transactionAttachments, transactions as t, transfers } from '../../db/schema.ts'
 import { ErrorDeUso } from '../../lib/error-de-uso.ts'
 import { leerDinero } from '../../lib/dinero.ts'
 import type { Filtros, Movimiento, Transferencia } from './esquema.ts'
@@ -32,9 +32,12 @@ export async function editarMovimiento(tx: Tx, id: string, { kind, ...m }: Movim
 }
 
 /** Marca como recibido o pagado en la fecha indicada. Si ya lo estaba, no hace nada. */
-export async function ejecutarMovimiento(tx: Tx, id: string, fecha: string) {
-  const filas = await tx.update(t).set({ status: 'completed', occurredOn: fecha }).where(and(editable(id), eq(t.status, 'pending'))).returning({ id: t.id })
-  if (!filas.length) exigirUno(await tx.select({ id: t.id }).from(t).where(and(editable(id), eq(t.status, 'completed'))))
+export async function ejecutarMovimiento(tx: Tx, id: string, fecha: string, importe: string | null = null) {
+  const [m] = await tx.select({ status: t.status, variable: recurringRules.isVariableAmount }).from(t).leftJoin(scheduledOccurrences, eq(scheduledOccurrences.id, t.occurrenceId))
+    .leftJoin(recurringRules, eq(recurringRules.id, scheduledOccurrences.ruleId)).where(editable(id))
+  if (m?.status === 'completed') return
+  if (m?.variable && !importe) throw new ErrorDeUso('Escribe el importe real.')
+  exigirUno(await tx.update(t).set({ status: 'completed', occurredOn: fecha, ...(importe && { amount: importe }) }).where(and(editable(id), eq(t.status, 'pending'))).returning({ id: t.id }))
 }
 
 export async function eliminarMovimiento(tx: Tx, id: string) {
@@ -70,8 +73,10 @@ function condiciones(f: Filtros): SQL | undefined {
 const columnas = {
   id: t.id, kind: t.kind, status: t.status, description: t.description, amount: t.amount, signedAmount: t.signedAmount, currency: t.currency,
   occurredOn: t.occurredOn, isDemo: t.isDemo, categoria: categories.name, cuenta: accounts.name,
+  regla: scheduledOccurrences.ruleId, variable: sql<boolean>`coalesce(${recurringRules.isVariableAmount}, false)`,
 }
-const base = (tx: Tx) => tx.select(columnas).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId)).$dynamic()
+const base = (tx: Tx) => tx.select(columnas).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
+  .leftJoin(scheduledOccurrences, eq(scheduledOccurrences.id, t.occurrenceId)).leftJoin(recurringRules, eq(recurringRules.id, scheduledOccurrences.ruleId)).$dynamic()
 export type Fila = Awaited<ReturnType<typeof listarMovimientos>>['filas'][number]
 
 export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA) {
@@ -88,16 +93,13 @@ export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA)
   return { filas, totales, total, pagina, paginas }
 }
 
-/** Pendientes atrasados y de los próximos días, del más urgente al más lejano. */
-export const proximosCompromisos = (tx: Tx, moneda: string, hasta: string, limite = 6) =>
-  base(tx).where(and(isNull(t.deletedAt), eq(t.status, 'pending'), eq(t.currency, moneda), lte(t.occurredOn, hasta))).orderBy(asc(t.occurredOn), asc(t.id)).limit(limite)
-
 export async function verMovimiento(tx: Tx, id: string) {
   const [m] = await tx.select({
     ...columnas, accountId: t.accountId, categoryId: t.categoryId, subcategoryId: t.subcategoryId, paymentMethodId: t.paymentMethodId, expenseType: t.expenseType,
     incomeSource: t.incomeSource, notes: t.notes, transferId: t.transferId, subcategoria: subcategories.name, metodo: paymentMethods.name,
   }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
     .leftJoin(subcategories, eq(subcategories.id, t.subcategoryId)).leftJoin(paymentMethods, eq(paymentMethods.id, t.paymentMethodId))
+    .leftJoin(scheduledOccurrences, eq(scheduledOccurrences.id, t.occurrenceId)).leftJoin(recurringRules, eq(recurringRules.id, scheduledOccurrences.ruleId))
     .where(and(eq(t.id, id), isNull(t.deletedAt)))
   if (!m) return null
   const adjuntos = await tx.select({ id: transactionAttachments.id, fileName: transactionAttachments.fileName, sizeBytes: transactionAttachments.sizeBytes })
