@@ -4,14 +4,17 @@ import { useState } from 'react'
 import { accionAgregar, accionArchivar, accionRenombrar } from '@/modules/catalogos/acciones'
 import type { Catalogo } from '@/modules/catalogos/servicio'
 import { accionCargarDemo, accionEliminarDemo, accionPerfil } from '@/modules/perfil/acciones'
+import { NOMBRES_ZONA, ZONAS, type Zona } from '@/modules/perfil/zonas'
 import { CasillasAviso } from './casillas-aviso'
 import { BotonAccion, Campo, ErrorGeneral, useEnvio } from './formulario'
 
-export function Preferencias({ nombre, tema, avisos }: { nombre: string; tema: string; avisos: number[] }) {
+export function Preferencias({ nombre, tema, avisos, moneda, zona }: { nombre: string; tema: string; avisos: number[]; moneda: string; zona: Zona }) {
   const { enviar, enviando, estado } = useEnvio(accionPerfil)
   return <form onSubmit={enviar} noValidate className="panel grid gap-4 p-6"><h2 className="text-lg font-bold">Preferencias</h2>
     <Campo nombre="displayName" etiqueta="Tu nombre" estado={estado}>{(p) => <input {...p} maxLength={80} defaultValue={nombre} autoComplete="name" />}</Campo>
     <Campo nombre="theme" etiqueta="Tema" estado={estado}>{(p) => <select {...p} defaultValue={tema}><option value="light">Claro</option><option value="dark">Oscuro</option><option value="system">Según el dispositivo</option></select>}</Campo>
+    <Campo nombre="baseCurrency" etiqueta="Moneda principal" ayuda="La que aparece primero en Inicio y Reportes. No convierte tus cuentas." estado={estado}>{(p) => <select {...p} defaultValue={moneda}><option value="DOP">Peso dominicano (RD$)</option><option value="USD">Dólar estadounidense (US$)</option><option value="EUR">Euro (€)</option></select>}</Campo>
+    <Campo nombre="timeZone" etiqueta="Zona horaria" ayuda="Decide qué día es hoy para tus movimientos y avisos." estado={estado}>{(p) => <select {...p} defaultValue={zona}>{ZONAS.map((z) => <option key={z} value={z}>{NOMBRES_ZONA[z]}</option>)}</select>}</Campo>
     <CasillasAviso leyenda="Avisarme de pagos y cobros" elegidos={avisos} />
     <ErrorGeneral estado={estado} /><button className="boton justify-self-start" disabled={enviando}>Guardar</button></form>
 }

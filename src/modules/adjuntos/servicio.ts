@@ -15,7 +15,9 @@ export function tipoReal(b: Buffer): string | null {
   return null
 }
 
-export async function guardarAdjunto(tx: Tx, userId: string, transactionId: string, nombre: string, content: Buffer) {
+export async function guardarAdjunto(tx: Tx, userId: string, transactionId: string, nombre: string, content: Buffer, id?: string) {
+  // Al restaurar una copia el comprobante trae su identificador: si ya está, no se repite.
+  if (id && (await tx.select({ id: a.id }).from(a).where(eq(a.id, id))).length) return
   if (content.length > MAXIMO) throw new ErrorDeUso('El comprobante pesa más de 4 MB.')
   const mimeType = tipoReal(content)
   if (!mimeType) throw new ErrorDeUso('Adjunta un PDF o una imagen JPG, PNG o WebP.')
@@ -23,7 +25,7 @@ export async function guardarAdjunto(tx: Tx, userId: string, transactionId: stri
   if (!m) throw new ErrorDeUso('Ese movimiento ya no existe.')
   const [n] = await tx.select({ n: count() }).from(a).where(eq(a.transactionId, transactionId))
   if ((n?.n ?? 0) >= 5) throw new ErrorDeUso('Cada movimiento admite hasta 5 comprobantes.')
-  await tx.insert(a).values({ userId, transactionId, fileName: nombre.replace(/[\x00-\x1f\\/]/g, '_').slice(-120) || 'comprobante', mimeType, sizeBytes: content.length, sha256: createHash('sha256').update(content).digest('hex'), content })
+  await tx.insert(a).values({ ...(id && { id }), userId, transactionId, fileName: nombre.replace(/[\x00-\x1f\\/]/g, '_').slice(-120) || 'comprobante', mimeType, sizeBytes: content.length, sha256: createHash('sha256').update(content).digest('hex'), content })
 }
 export const leerAdjunto = async (tx: Tx, id: string) => (await tx.select().from(a).where(eq(a.id, id)))[0] ?? null
 export const borrarAdjunto = (tx: Tx, id: string) => tx.delete(a).where(eq(a.id, id))

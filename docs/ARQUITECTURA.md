@@ -17,7 +17,7 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 
 ### Decisiones
 
-1. **Better Auth en lugar de Supabase Auth.** El alcance admite una solución equivalente. Funciona igual en Supabase, Neon o un PostgreSQL local, y permite probar sesiones y aislamiento sin un servicio externo. Coste: el correo para recuperar contraseña hay que conectarlo aparte.
+1. **Better Auth en lugar de Supabase Auth.** El alcance admite una solución equivalente. Funciona igual en Neon o en un PostgreSQL local, y permite probar sesiones y aislamiento sin un servicio externo. El correo para recuperar la contraseña sale por Resend. No sirve tal cual en Supabase: nuestras credenciales viven en un esquema `auth`, el mismo nombre que usa el suyo.
 2. **Un solo libro de movimientos.** Efectivo, bancos, tarjetas y préstamos son cuentas; las dos últimas son pasivos con saldo negativo mientras se deba. Todo cambio de dinero es una fila de `transactions`. Así el pago de una tarjeta es una transferencia y no puede contarse como gasto por segunda vez.
 3. **El saldo guardado solo lo cambia un trigger**, en la misma transacción que el movimiento. El rol de la aplicación no tiene permiso para escribir esa columna. La vista `account_balance_drift` compara saldo y libro, y debe estar siempre vacía.
 4. **Tres roles de base de datos.** `finanzas_owner` migra; `finanzas_app` usa los datos financieros sujeto a RLS; `finanzas_auth` solo ve credenciales y sesiones.
@@ -34,6 +34,10 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 15. **La proyección parte de `cash_events`**, no de `commitments`. Un gasto con tarjeta no mueve el dinero el día del consumo, sino al vencer su corte: la vista agrupa lo consumido y lo programado por estado de cuenta futuro y muestra solo ese pago. El cálculo por escenarios (`src/modules/proyeccion/calculo.ts`) es una función pura.
 16. **Un reporte es un solo objeto `Informe`.** La pantalla, el Excel, el CSV y el PDF se generan de los mismos datos, así que no pueden contradecirse.
 17. **El Excel se escribe a mano** sobre `fflate`: es una hoja con formatos, y evita una biblioteca grande. El PDF usa `pdfkit`, sin navegador en el servidor.
+18. **La copia de seguridad la hace y la restaura la base.** `export_backup()` devuelve texto, y JavaScript nunca convierte un importe a número. `restore_backup()` reemplaza todo en una transacción, o no cambia nada: pone ella misma el dueño de cada fila, recalcula los saldos desde el libro y rechaza un archivo cuyas cuentas no cuadren (FP015, FP016). Mientras dura, bloquea las tablas para los demás usuarios; es cosa de segundos y muy poco frecuente. Los comprobantes se suben después, uno por uno, por el límite de 4.5 MB por petición de Vercel.
+19. **Restaurar pide la contraseña** y se bloquea 15 minutos tras cinco fallos. No restaura avisos ni auditoría: los avisos se recalculan y el registro de auditoría no se puede reescribir.
+20. **Política de contenido con una clave por petición** (`src/proxy.ts`): un script inyectado no se ejecuta. A cambio, ninguna página se genera de antemano. Los estilos en línea se permiten porque los gráficos los usan.
+21. **La fecha siempre se muestra como DD/MM/YYYY**, el formato que pide el alcance. La moneda principal y la zona horaria sí se eligen en Configuración.
 
 ## 2. Módulos y dependencias
 
@@ -148,7 +152,7 @@ No se suman monedas distintas: cada una tiene su propio renglón. La deuda total
 ## 4. Estructura de carpetas
 
 ```
-docs/                 Arquitectura y decisiones
+docs/                 Arquitectura, decisiones y despliegue
 drizzle/              Migraciones SQL, en orden
 scripts/              Creación de roles y migración
 src/app/              Rutas: (acceso) públicas, (app) privadas, api/auth
@@ -172,7 +176,7 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Hecha |
 | 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Hecha |
 | 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Hecha |
-| 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
+| 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Hecha. Publicarla requiere las cuentas del dueño: ver [DESPLIEGUE.md](DESPLIEGUE.md) |
 
 ## 6. Riesgos
 
@@ -198,9 +202,12 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Identidad que queda en una conexión reutilizada | Usuario fijado solo durante la transacción | Probado |
 | Desconocidos que se registran en la app publicada | `ALLOWED_EMAILS`; sin ella, solo se admite registro en localhost | Comprobado |
 | Fuerza bruta contra la contraseña | Límite de intentos guardado en la base | Comprobado |
-| Perder el acceso por olvidar la contraseña | Requiere un proveedor de correo | **Abierto**, Fase 7 |
+| Perder el acceso por olvidar la contraseña | Enlace por correo de un solo uso, que vence en una hora y cierra las sesiones | Comprobado con un proveedor simulado |
 | Adjuntos privados accesibles por enlace | Archivo dentro de PostgreSQL con RLS y descarga autorizada | Probado |
 | Una fórmula escondida en un texto exportado | El CSV la neutraliza; en Excel se guarda como texto | Probado |
-| Pérdida de datos | Copias del proveedor y exportación propia | Pendiente, Fase 7 |
+| Pérdida de datos | Copia propia que se restaura al centavo, y copias del proveedor | Probado; las del proveedor se activan al publicar |
+| Una copia manipulada altera los saldos o toca a otro usuario | La base la valida completa antes de aceptarla | Probado |
+| Un script inyectado en la página | Política de contenido con clave por petición | Comprobado |
+| Lentitud con muchos años de datos | Con 20,000 movimientos, la página más lenta tarda unos 0.2 s en local | Medido |
 
 `npm audit` señala avisos moderados en `drizzle-kit`, a través de una versión antigua de esbuild. Es una herramienta de desarrollo que no se ejecuta en producción.

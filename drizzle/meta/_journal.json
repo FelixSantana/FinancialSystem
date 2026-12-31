@@ -78,6 +78,13 @@
       "when": 1798756801264,
       "tag": "0010_reglas_proyeccion",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798757607308,
+      "tag": "0011_respaldo_seguridad",
+      "breakpoints": true
     }
   ]
 }

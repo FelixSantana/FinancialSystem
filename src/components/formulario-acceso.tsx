@@ -12,7 +12,7 @@ const ERRORES: Record<string, string> = {
   INVALID_EMAIL: 'Escribe un correo válido.',
 }
 
-export function FormularioAcceso({ modo }: { modo: 'entrar' | 'registro' }) {
+export function FormularioAcceso({ modo, recuperar }: { modo: 'entrar' | 'registro'; recuperar?: boolean }) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -43,6 +43,7 @@ export function FormularioAcceso({ modo }: { modo: 'entrar' | 'registro' }) {
       {nuevo && <p id="ayuda-clave" className="-mt-3 text-sm text-tenue">Mínimo 12 caracteres. Una frase larga es más fácil de recordar.</p>}
       <p role="alert" className="text-gasto-texto empty:hidden">{error}</p>
       <button className="boton" disabled={enviando}>{enviando ? 'Un momento…' : nuevo ? 'Crear cuenta' : 'Entrar'}</button>
+      {recuperar && <Link className="enlace justify-self-start" href="/recuperar">Olvidé mi contraseña</Link>}
       <p className="text-tenue">{nuevo ? '¿Ya tienes cuenta? ' : '¿Primera vez aquí? '}<Link className="enlace" href={nuevo ? '/entrar' : '/registro'}>{nuevo ? 'Entrar' : 'Crear cuenta'}</Link></p>
     </form>
   )

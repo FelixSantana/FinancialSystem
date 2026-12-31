@@ -1,0 +1,66 @@
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { hoyEn } from '../../src/lib/fechas.ts'
+import { guardarAdjunto } from '../../src/modules/adjuntos/servicio.ts'
+import { refrescarAvisos } from '../../src/modules/avisos/servicio.ts'
+import { cargarDemo } from '../../src/modules/demo/servicio.ts'
+import { sincronizar } from '../../src/modules/programaciones/servicio.ts'
+import { exportarDatos, restaurarDatos } from '../../src/modules/respaldo/servicio.ts'
+import { resumenFinanciero } from '../../src/modules/resumen/servicio.ts'
+import { actividad, registrarSuceso, restauracionBloqueada } from '../../src/modules/seguridad/servicio.ts'
+import { abrir, falla } from '../apoyo.ts'
+
+const { como, cuenta, usuario, sinDeriva, dueno, cerrar } = abrir(), HOY = hoyEn()
+let ana: string, copia: string
+const exportar = (u = ana) => como(u, exportarDatos), restaurar = (t: string, u = ana) => como(u, (tx) => restaurarDatos(tx, t))
+const igual = (t: string) => { const { creado, ...r } = JSON.parse(t); return r }
+/** Cambia la copia sin pasar los importes por números. */
+const alterada = async (cambio: string) => (await dueno.query(`with p as (select $1::jsonb as j) select (${cambio})::text as t from p`, [copia])).rows[0].t as string
+beforeAll(async () => {
+  ana = await usuario(); await como(ana, (tx) => cargarDemo(tx, ana, HOY)); await como(ana, (tx) => sincronizar(tx, ana, HOY)); await cuenta(ana, '9999999999999999.99', { name: 'Enorme' })
+  await como(ana, async (tx) => { const [m] = (await tx.execute<{ id: string }>(sql`select id from transactions where kind = 'expense' and deleted_at is null and status = 'completed' order by id limit 1`)).rows; await guardarAdjunto(tx, ana, m!.id, 'recibo.pdf', Buffer.from('%PDF-1.4 prueba')) })
+  copia = await exportar()
+})
+afterAll(cerrar)
+
+describe('copia de seguridad', () => {
+  test('restaurar devuelve exactamente lo guardado, al centavo, con comprobantes y avisos', async () => {
+    const antes = await como(ana, (tx) => resumenFinanciero(tx, HOY))
+    await como(ana, async (tx) => { await tx.execute(sql`select delete_demo_data()`) }); await cuenta(ana, '5', { name: 'Después de la copia' })
+    expect(igual(await exportar())).not.toEqual(igual(copia)); expect(await restaurar(copia)).toBeGreaterThan(250)
+    // Comparado como texto: ni un centavo de diferencia en 9,999,999,999,999,999.99. El comprobante se había borrado con la demostración.
+    const sin = (t: string) => t.replace(/"creado": "[^"]+", /, '').replace(/"comprobantes": \[[^\]]*\]/, ''); expect(sin(await exportar())).toBe(sin(copia)); expect(copia).toContain('9999999999999999.99')
+    expect(await como(ana, (tx) => resumenFinanciero(tx, HOY))).toEqual(antes); expect(await sinDeriva()).toEqual([])
+    await como(ana, (tx) => sincronizar(tx, ana, HOY)); await como(ana, refrescarAvisos); expect(sin(await exportar())).toBe(sin(copia))
+  })
+  test('restaurar encima conserva los comprobantes que ya estaban y los triggers siguen vigilando', async () => {
+    const u = await usuario(), c = await cuenta(u, '100'); await como(u, async (tx) => { const [m] = (await tx.execute<{ id: string }>(sql`select id from transactions limit 1`)).rows; await guardarAdjunto(tx, u, m!.id, 'a.pdf', Buffer.from('%PDF-1')) })
+    const t = await exportar(u); await restaurar(t, u); expect(igual(await exportar(u))).toEqual(igual(t)); expect(igual(t).comprobantes).toHaveLength(1)
+    expect((await dueno.query(`select count(*)::int as n from pg_trigger where not tgisinternal and tgenabled = 'D'`)).rows[0].n).toBe(0)
+    expect(await falla(como(u, (tx) => tx.execute(sql`insert into transactions (user_id, account_id, currency, kind, direction, amount, status, occurred_on, description, idempotency_key) values (${u}, ${c}, 'DOP', 'expense', -1, 101, 'completed', ${HOY}, 'x', gen_random_uuid())`)))).toBe('FP001')
+  })
+  test.each([
+    ['no es JSON', 'x', 'FP015'], ['otro programa', '{"formato":"otro"}', 'FP015'],
+    ['falta una tabla', `j #- '{datos,transfers}'`, 'FP015'], ['saldo negativo', `jsonb_set(j, '{datos,transactions}', (select jsonb_agg(case when x->>'kind' = 'opening' then x || '{"amount": 0.01}' else x end) from jsonb_array_elements(j->'datos'->'transactions') x))`, 'FP016'],
+    ['media transferencia', `jsonb_set(j, '{datos,transactions}', (select jsonb_agg(x) from jsonb_array_elements(j->'datos'->'transactions') x where x->>'kind' <> 'transfer_in'))`, 'FP016'],
+    ['importe que no es un número', `jsonb_set(j, '{datos,transactions,0,amount}', '"NaN"')`, 'FP016'],
+    ['importe negativo', `jsonb_set(j, '{datos,transactions,0,amount}', '-5')`, '23514'], ['movimiento sin cuenta', `jsonb_set(j, '{datos,accounts}', '[]')`, '23503'],
+  ])('un archivo dañado (%s) no cambia nada', async (_, cambio, codigo) => {
+    const antes = igual(await exportar()), t = cambio.startsWith('j') ? await alterada(cambio) : cambio
+    expect(await falla(restaurar(t))).toBe(codigo); expect(igual(await exportar())).toEqual(antes); expect((await dueno.query(`select count(*)::int as n from pg_trigger where tgenabled = 'D'`)).rows[0].n).toBe(0)
+  })
+  test('el archivo no puede tocar a otro usuario', async () => {
+    const beto = await usuario(); await cuenta(beto, '70'); const suyo = igual(await exportar(beto)), mio = igual(await exportar())
+    expect(await falla(restaurar(copia, beto))).toBe('23505'); expect(igual(await exportar(beto))).toEqual(suyo)
+    // Aunque el archivo diga que las filas son de otro, quedan a nombre de quien restaura.
+    await restaurar((await alterada(`jsonb_set(j, '{datos,accounts,0,user_id}', to_jsonb('${beto}'::text))`))); expect(igual(await exportar(beto))).toEqual(suyo); expect(igual(await exportar())).toEqual(mio)
+  })
+  test('los saldos salen del libro, no del archivo', async () => { await restaurar(await alterada(`jsonb_set(j, '{datos,accounts,0,current_balance}', '777')`)); expect(await sinDeriva()).toEqual([]) })
+})
+describe('registro de seguridad', () => {
+  test('guarda sucesos propios y limita los intentos', async () => {
+    const u = await usuario(), beto = await usuario(); for (let i = 0; i < 4; i++) await como(u, (tx) => registrarSuceso(tx, 'restore_denied')); expect(await como(u, restauracionBloqueada)).toBe(false); await como(u, (tx) => registrarSuceso(tx, 'restore_denied'))
+    expect(await como(u, restauracionBloqueada)).toBe(true); expect(await como(beto, restauracionBloqueada)).toBe(false); expect((await como(u, (tx) => actividad(tx, 'America/Santo_Domingo')))[0]!.texto).toMatch(/contraseña incorrecta/)
+    expect(await falla(como(u, (tx) => tx.execute(sql`select log_security_event('otra')`)))).toBe('22023'); expect(await falla(como(u, (tx) => tx.execute(sql`insert into audit_logs (user_id, table_name, record_id, action) values (${u}, 'x', 'x', 'x')`)))).toBe('42501')
+  })
+})

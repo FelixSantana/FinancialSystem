@@ -16,6 +16,8 @@ const MENSAJES: Record<string, string> = {
   FP011: 'El tipo de cuenta no permite esta operación.',
   FP013: 'La cuenta de la meta no tiene ese dinero libre: ya está apartado o no alcanza.',
   FP014: 'La meta quedaría con un ahorro negativo.',
+  FP015: 'El archivo no es una copia de seguridad de Finanzas Pro.',
+  FP016: 'La copia está incompleta o fue modificada: sus cuentas no cuadran. No se cambió nada.',
   FP012: 'Un compromiso solo queda ejecutado cuando confirmas su movimiento.',
 }
 const UNICOS: Record<string, string> = {

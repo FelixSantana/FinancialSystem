@@ -2,7 +2,7 @@
 
 Aplicación web para administrar finanzas personales en pesos dominicanos (RD$).
 
-**Estado: Fases 1 a 6 terminadas.** Funcionan el dashboard, los movimientos, ingresos, gastos, transferencias, programaciones recurrentes, calendario financiero, notificaciones dentro de la aplicación, tarjetas de crédito, deudas, presupuestos, metas de ahorro, reportes, proyección con escenarios, avisos de posible faltante, exportación a Excel, CSV y PDF, tasas de cambio, buscador general, cuentas, ajustes de saldo, comprobantes adjuntos, categorías, tema claro y oscuro y los datos de demostración (se cargan y se eliminan desde Configuración). Falta la preparación para producción (Fase 7). El plan y las decisiones están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+**Estado: las siete fases están terminadas.** Incluye dashboard, movimientos, transferencias, programaciones recurrentes, calendario, notificaciones, tarjetas de crédito, deudas, presupuestos, metas de ahorro, reportes, proyección con escenarios, exportación a Excel, CSV y PDF, comprobantes, copias de seguridad que se restauran y seguridad de la cuenta. Las decisiones están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md); para ponerla en internet, sigue [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ## Ejecutar en tu computadora
 
@@ -56,4 +56,6 @@ Una migración nueva debe activar RLS, crear su política y conceder permisos a 
 
 - `MIGRATION_DATABASE_URL` es el rol dueño: no la configures en el servidor web.
 - Al publicar, define `ALLOWED_EMAILS` con tu correo. Sin ella, nadie puede registrarse.
-- Todavía no hay recuperación de contraseña: guárdala en un gestor.
+- Para recuperar la contraseña hace falta un proveedor de correo (`RESEND_API_KEY`). Sin él, guárdala en un gestor.
+- La copia que se descarga desde Configuración no está cifrada y contiene todo.
+- Si no publicas en Vercel, pon delante un proxy que escriba `X-Forwarded-For`: el límite de intentos cuenta por esa dirección.
