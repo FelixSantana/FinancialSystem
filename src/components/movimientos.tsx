@@ -10,9 +10,9 @@ import { Confirmar } from './confirmar'
 
 const ICONOS = { income: ArrowDownLeft, expense: ArrowUpRight, transfer_in: ArrowLeftRight, transfer_out: ArrowLeftRight, adjustment: Scale, opening: Scale }
 
-export function Etiqueta({ m, hoy }: { m: Pick<Fila, 'kind' | 'status' | 'occurredOn'>; hoy: string }) {
+export function Etiqueta({ m, hoy }: { m: Pick<Fila, 'kind' | 'status' | 'occurredOn'> & { pasivo?: boolean }; hoy: string }) {
   const atrasado = m.status === 'pending' && m.occurredOn < hoy
-  return <span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium ${m.status === 'pending' ? 'bg-pendiente-suave text-pendiente-texto' : 'bg-suave text-tenue'}`}>{atrasado ? 'Atrasado' : nombreEstado(m.kind, m.status)}</span>
+  return <span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-sm font-medium ${m.status === 'pending' ? 'bg-pendiente-suave text-pendiente-texto' : 'bg-suave text-tenue'}`}>{atrasado ? 'Atrasado' : nombreEstado(m.kind, m.status, m.pasivo)}</span>
 }
 export const Importe = ({ m }: { m: Pick<Fila, 'kind' | 'status' | 'signedAmount' | 'currency'> }) => {
   const texto = formatoDinero(m.signedAmount, m.currency)
@@ -37,7 +37,7 @@ const enlace = (ruta: string, f: Filtros, cambios: Partial<Record<keyof Filtros,
   return p.size ? `${ruta}?${p}` : ruta
 }
 
-export function Listado({ ruta, fijo, f, datos, catalogo, hoy }: { ruta: string; fijo?: 'income' | 'expense' | 'cuenta'; f: Filtros; datos: Awaited<ReturnType<typeof listarMovimientos>>; catalogo: Catalogo; hoy: string }) {
+export function Listado({ ruta, fijo, tarjeta, f, datos, catalogo, hoy }: { ruta: string; fijo?: 'income' | 'expense' | 'cuenta'; tarjeta?: boolean; f: Filtros; datos: Awaited<ReturnType<typeof listarMovimientos>>; catalogo: Catalogo; hoy: string }) {
   const avanzados = [f.estado, fijo !== 'cuenta' && f.cuenta, f.categoria, f.desde, f.hasta, f.min, f.max, !fijo && f.clase].filter(Boolean).length
   const clase = fijo === 'income' || fijo === 'expense' ? fijo : null, activo = avanzados > 0 || !!f.q
   const cats = (k: 'income' | 'expense') => catalogo.categorias.filter((c) => c.kind === k).map((c) => <option key={c.id} value={c.id}>{c.name}{c.archivada ? ' (eliminada)' : ''}</option>)
@@ -58,7 +58,7 @@ export function Listado({ ruta, fijo, f, datos, catalogo, hoy }: { ruta: string;
       </Form>
       {datos.total ? <>
         <div className="grid gap-1 border-b border-borde px-5 py-3 text-tenue">{datos.totales.map((t) => <p key={t.currency} className="flex flex-wrap gap-x-6 gap-y-1"><span>{t.n} {t.n === 1 ? 'movimiento' : 'movimientos'}{datos.totales.length > 1 && ` en ${t.currency}`}</span>
-          {clase !== 'expense' && <span>Recibido <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.ingresos, t.currency)}</b></span>}{clase !== 'income' && <span>Pagado <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.gastos, t.currency)}</b></span>}<span>Pendiente <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.pendiente, t.currency)}</b></span></p>)}</div>
+          {clase !== 'expense' && <span>{tarjeta ? 'Reembolsos' : 'Recibido'} <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.ingresos, t.currency)}</b></span>}{clase !== 'income' && <span>{tarjeta ? 'Consumos y cargos' : 'Pagado'} <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.gastos, t.currency)}</b></span>}{tarjeta && <span>Pagos <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.abonos, t.currency)}</b></span>}<span>Pendiente <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.pendiente, t.currency)}</b></span></p>)}</div>
         <Tabla filas={datos.filas} hoy={hoy} />
         {datos.paginas > 1 && <nav aria-label="Páginas" className="flex items-center justify-between gap-3 border-t border-borde p-4">{datos.pagina > 1 ? <Link className="boton-2" href={enlace(ruta, f, { pagina: datos.pagina - 1 })}>Anterior</Link> : <span />}<span className="text-tenue">Página {datos.pagina} de {datos.paginas}</span>{datos.pagina < datos.paginas ? <Link className="boton-2" href={enlace(ruta, f, { pagina: datos.pagina + 1 })}>Siguiente</Link> : <span />}</nav>}
       </> : <div className="p-8"><p className="font-semibold">{activo ? 'Ningún movimiento coincide con estos filtros.' : 'Todavía no hay nada registrado aquí.'}</p><p className="mt-1 text-tenue">{activo ? <Link href={ruta} className="enlace">Quitar filtros</Link> : 'Usa el botón Registrar para agregar el primero.'}</p></div>}

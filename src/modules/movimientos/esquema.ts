@@ -7,8 +7,10 @@ export const TIPOS_GASTO = { variable: 'Variable', fixed: 'Fijo', extraordinary:
 export const CLASES = { income: 'Ingreso', expense: 'Gasto', transfer_out: 'Transferencia enviada', transfer_in: 'Transferencia recibida', adjustment: 'Ajuste', opening: 'Saldo inicial' } as const
 export type Clase = keyof typeof CLASES
 export type EstadoMovimiento = 'pending' | 'completed' | 'cancelled'
-export const nombreEstado = (clase: Clase, estado: EstadoMovimiento) =>
-  estado === 'pending' ? 'Pendiente' : estado === 'cancelled' ? 'Cancelado' : clase === 'expense' ? 'Pagado' : clase === 'income' ? 'Recibido' : 'Realizado'
+export const TIPOS_CARGO = { purchase: 'Consumo', interest: 'Interés', fee: 'Cargo o comisión' } as const
+/** En una tarjeta el consumo no está pagado: está cargado a la deuda. */
+export const nombreEstado = (clase: Clase, estado: EstadoMovimiento, pasivo = false) =>
+  estado === 'pending' ? 'Pendiente' : estado === 'cancelled' ? 'Cancelado' : clase === 'expense' ? pasivo ? 'Cargado' : 'Pagado' : clase === 'income' ? 'Recibido' : 'Realizado'
 
 export const movimiento = z.object({
   kind: z.enum(['income', 'expense']),
@@ -21,9 +23,10 @@ export const movimiento = z.object({
   paymentMethodId: idOpcional,
   status: z.enum(['pending', 'completed', 'cancelled']),
   expenseType: z.enum(['fixed', 'variable', 'extraordinary', 'personal', 'professional']).optional(),
+  chargeType: z.enum(['purchase', 'interest', 'fee']).optional(),
   incomeSource: textoOpcional(120),
   notes: textoOpcional(1000),
-}).transform((m) => ({ ...m, expenseType: m.kind === 'expense' ? m.expenseType ?? 'variable' as const : null, incomeSource: m.kind === 'income' ? m.incomeSource : null }))
+}).transform((m) => ({ ...m, chargeType: m.kind === 'expense' ? m.chargeType ?? null : null, expenseType: m.kind === 'expense' ? m.expenseType ?? 'variable' as const : null, incomeSource: m.kind === 'income' ? m.incomeSource : null }))
 export type Movimiento = z.output<typeof movimiento>
 
 export const transferencia = z.object({

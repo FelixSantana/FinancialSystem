@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fecha, importe, obligatorio } from '../../lib/formulario.ts'
+import { casilla, fecha, fechaOpcional, importe, obligatorio } from '../../lib/formulario.ts'
 import { ancla, FRECUENCIAS, type Frecuencia, type Unidad } from './recurrencia.ts'
 
 export const DIAS_AVISO = [7, 3, 1, 0] as const
@@ -7,7 +7,6 @@ export const textoAviso = (d: number) => (d === 0 ? 'El mismo día' : d === 1 ? 
 export const ESTADOS_OCURRENCIA = { scheduled: 'Programado', pending: 'Pendiente', executed: 'Ejecutado', skipped: 'Omitido', cancelled: 'Cancelado' } as const
 export type EstadoOcurrencia = keyof typeof ESTADOS_OCURRENCIA
 
-const casilla = z.literal('on').optional().transform((v) => v === 'on')
 export const avisos = z.array(z.coerce.number().refine((d) => (DIAS_AVISO as readonly number[]).includes(d))).max(4).transform((l) => [...new Set(l)].sort((a, b) => b - a))
 
 export const programacion = z.object({
@@ -22,7 +21,7 @@ export const programacion = z.object({
   intervalUnit: z.enum(['day', 'week', 'month', 'year']).default('month'),
   startsOn: fecha,
   ultimoDia: casilla,
-  endsOn: z.union([z.literal('').transform(() => null), fecha]).nullish().transform((v) => v ?? null),
+  endsOn: fechaOpcional,
   createsPending: z.enum(['si', 'no']).default('si').transform((v) => v === 'si'),
   avisosPropios: casilla,
   reminderDays: avisos.default([]),

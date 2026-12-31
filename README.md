@@ -2,7 +2,7 @@
 
 Aplicación web para administrar finanzas personales en pesos dominicanos (RD$).
 
-**Estado: Fases 1 a 4 terminadas.** Funcionan el dashboard, los movimientos, ingresos, gastos, transferencias, programaciones recurrentes, calendario financiero, notificaciones dentro de la aplicación, cuentas, ajustes de saldo, comprobantes adjuntos, categorías, tema claro y oscuro y los datos de demostración (se cargan y se eliminan desde Configuración). Faltan las pantallas de tarjetas, deudas, presupuestos, metas y reportes. El plan y las decisiones están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+**Estado: Fases 1 a 5 terminadas.** Funcionan el dashboard, los movimientos, ingresos, gastos, transferencias, programaciones recurrentes, calendario financiero, notificaciones dentro de la aplicación, tarjetas de crédito, deudas, presupuestos, metas de ahorro, cuentas, ajustes de saldo, comprobantes adjuntos, categorías, tema claro y oscuro y los datos de demostración (se cargan y se eliminan desde Configuración). Faltan los reportes, las proyecciones y las exportaciones (Fase 6) y la preparación para producción (Fase 7). El plan y las decisiones están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Ejecutar en tu computadora
 

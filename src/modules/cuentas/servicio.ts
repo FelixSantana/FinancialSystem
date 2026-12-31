@@ -35,7 +35,7 @@ export async function editarCuenta(tx: Tx, id: string, v: { name: string; instit
 
 /** Lleva el saldo al valor real con un movimiento de ajuste documentado. Devuelve false si ya coincidía. */
 export async function ajustarSaldo(tx: Tx, userId: string, id: string, clave: string, real: string, motivo: string, hoy: string) {
-  const [c] = await tx.select({ currency: accounts.currency, dif: sql<string>`(${real}::numeric - ${accounts.currentBalance})::numeric(18,2)` }).from(accounts).where(eq(accounts.id, id)).for('update')
+  const [c] = await tx.select({ currency: accounts.currency, dif: sql<string>`(case when ${accounts.isLiability} then -(${real}::numeric) else ${real}::numeric end - ${accounts.currentBalance})::numeric(18,2)` }).from(accounts).where(eq(accounts.id, id)).for('update')
   if (!c) throw new ErrorDeUso('Esa cuenta ya no existe.')
   const [previo] = await tx.select({ id: transactions.id }).from(transactions).where(eq(transactions.idempotencyKey, clave))
   if (previo) return true
@@ -45,4 +45,13 @@ export async function ajustarSaldo(tx: Tx, userId: string, id: string, clave: st
     status: 'completed', occurredOn: hoy, description: 'Ajuste de saldo', notes: motivo, idempotencyKey: clave,
   })
   return true
+}
+
+/** Tarjeta o préstamo. `debe` va en positivo; la deuda inicial es el movimiento de apertura. */
+export async function crearPasivo(tx: Tx, userId: string, datos: { name: string; institution: string | null; currency: string; openedOn: string; type: 'credit_card' | 'loan'; isDemo?: boolean }, debe: string) {
+  const [cuenta] = await tx.insert(accounts).values({ ...datos, userId }).returning({ id: accounts.id })
+  if (Number(debe) > 0) await tx.insert(transactions).values({
+    userId, accountId: cuenta!.id, currency: datos.currency, kind: 'opening', direction: -1, amount: debe, status: 'completed', occurredOn: datos.openedOn, description: 'Deuda inicial', idempotencyKey: randomUUID(),
+  })
+  return cuenta!.id
 }

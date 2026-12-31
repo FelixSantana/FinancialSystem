@@ -14,10 +14,14 @@ const MENSAJES: Record<string, string> = {
   FP009: 'La transferencia no cuadra entre las dos cuentas.',
   FP010: 'Para cerrar la cuenta, su saldo debe ser cero.',
   FP011: 'El tipo de cuenta no permite esta operación.',
+  FP013: 'La cuenta de la meta no tiene ese dinero libre: ya está apartado o no alcanza.',
+  FP014: 'La meta quedaría con un ahorro negativo.',
   FP012: 'Un compromiso solo queda ejecutado cuando confirmas su movimiento.',
 }
 const UNICOS: Record<string, string> = {
   accounts_name_uq: 'Ya tienes una cuenta con ese nombre.',
+  budgets_period_uq: 'Ya tienes un presupuesto de ese período para la categoría. Edita el que existe.',
+  budgets_start_uq: 'Ya tienes un presupuesto para esa categoría y esas fechas.',
   categories_name_uq: 'Ya tienes una categoría con ese nombre.',
   subcategories_name_uq: 'Esa categoría ya tiene una subcategoría con ese nombre.',
   payment_methods_name_uq: 'Ya tienes un método de pago con ese nombre.',

@@ -14,6 +14,15 @@ export const importe = z.string('Escribe el importe.').transform((v, ctx) => {
   if (m === null || Number(m) <= 0) { ctx.addIssue({ code: 'custom', message: 'Escribe un importe mayor que cero, como 1,500.00.' }); return z.NEVER }
   return m
 })
+/** Tasa anual opcional: "18", "18.5" o "18.5%". */
+export const tasaOpcional = z.string().trim().default('').transform((v, ctx) => {
+  const t = v.replace(/\s*%$/, '')
+  if (t === '') return null
+  if (!/^\d{1,3}(\.\d{1,4})?$/.test(t)) { ctx.addIssue({ code: 'custom', message: 'Escribe un porcentaje como 18.5.' }); return z.NEVER }
+  return t
+})
+export const fechaOpcional = z.union([z.literal('').transform(() => null), fecha]).nullish().transform((v) => v ?? null)
+export const casilla = z.literal('on').optional().transform((v) => v === 'on')
 /** Importe que admite cero y negativo, para saldos. */
 export const saldo = z.string().transform((v, ctx) => {
   const m = leerDinero(v.trim() || '0')

@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState, useTransition } from 'react'
+import { useId, useRef, useState, useTransition } from 'react'
 import type { Estado } from '@/lib/formulario'
 import { useAviso } from './aviso'
 
@@ -23,7 +23,7 @@ export function useEnvio(accion: (d: FormData) => Promise<Estado>, alExito?: (e:
 }
 
 export function Campo({ nombre, etiqueta, estado, ayuda, children, className = '' }: { nombre: string; etiqueta: string; estado: Estado; ayuda?: string; className?: string; children: (p: { id: string; name: string; className: string; 'aria-invalid': boolean; 'aria-describedby'?: string }) => React.ReactNode }) {
-  const [id] = useState(() => nombre), error = estado.campos?.[nombre]?.[0], nota = error ?? ayuda
+  const id = nombre + useId(), error = estado.campos?.[nombre]?.[0], nota = error ?? ayuda
   return (
     <label className={`block font-medium ${className}`}>{etiqueta}
       {children({ id, name: nombre, className: 'campo font-normal', 'aria-invalid': !!error, 'aria-describedby': nota ? `${id}-nota` : undefined })}

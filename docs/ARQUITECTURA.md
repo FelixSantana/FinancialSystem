@@ -30,7 +30,7 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 11. **`credit_card_transactions` es una vista**, no una tabla: duplicar los consumos permitiría que las dos copias se contradijeran.
 12. **Las ocurrencias se guardan, no se calculan al vuelo.** Se genera un año por adelantado con clave única (programación, fecha). Se completan en la primera visita de cada día (`sincronizar`), sin tareas externas: si pasan semanas sin entrar, aparece todo lo atrasado, sin pagarlo. Cada ocurrencia copia los datos de su programación, así que editarla no reescribe lo anterior.
 13. **La ocurrencia refleja a su movimiento.** Un trigger la mueve entre pendiente, ejecutada y cancelada, y la base rechaza una ejecutada sin movimiento confirmado. Siete días antes se crea el movimiento pendiente, salvo que la programación pida confirmación manual.
-14. **`commitments` es la única lista de lo que falta por cobrar o pagar**: une pendientes y programados sin repetirlos. De ahí salen el disponible, el calendario, el dashboard y los avisos.
+14. **`commitments` es la única lista de lo que falta por cobrar o pagar**: une pendientes, programados, estados de cuenta de tarjetas y cuotas de préstamos, sin repetirlos. De ahí salen el disponible, el calendario, el dashboard y los avisos.
 
 ## 2. Módulos y dependencias
 
@@ -110,14 +110,20 @@ Columnas, claves, índices y restricciones están en [`src/db/schema.ts`](../src
 | Concepto | Cálculo |
 |---|---|
 | Contable | Suma de efectivo y bancos hoy |
-| Apartado | Aportes a metas activas o pausadas |
-| Comprometido | Gastos pendientes de esas cuentas hasta la fecha de corte, atrasados incluidos |
+| Apartado | Aportes a metas, también las cumplidas, hasta retirarlos o cancelar la meta |
+| Comprometido | Gastos pendientes de esas cuentas, lo que falta por pagar del último estado de cuenta de cada tarjeta y las cuotas de préstamos, hasta la fecha de corte y con los atrasados |
 | Disponible | Contable menos apartado menos comprometido |
 | Proyectado | Contable más ingresos esperados menos comprometido. Es una estimación |
 
-No se suman monedas distintas: cada una tiene su propio renglón. Hoy el comprometido no incluye el balance de las tarjetas ni las cuotas de préstamos; se incorporan en las Fases 5 y 6, y mientras tanto la deuda se devuelve aparte como `owed`.
+No se suman monedas distintas: cada una tiene su propio renglón. La deuda total se devuelve aparte como `owed`.
 
-**Cuotas de préstamos:** el capital reduce la deuda y no es gasto; solo el interés lo es. En los reportes, las cuotas completas aparecerán en el flujo de caja.
+**Estado de cuenta de una tarjeta** (vista `card_statements`): lo facturado es la deuda al último día de corte; lo que falta por pagar es eso menos los pagos y reembolsos posteriores. Un consumo hecho después del corte sube el balance utilizado, pero no se compromete hasta el corte siguiente. Si el día 29, 30 o 31 no existe en el mes, se usa el último.
+
+**Presupuestos:** uno por categoría, moneda y período. Cuentan los gastos realizados en cualquier cuenta, tarjetas incluidas, y muestran aparte lo pendiente. Pagar la tarjeta o el capital de un préstamo no los consume.
+
+**Metas:** aportar desde la misma cuenta solo aparta el dinero; desde otra crea una transferencia. Ninguna cuenta puede tener apartado más de su saldo al aportar (FP013), ni una meta quedar en negativo (FP014).
+
+**Cuotas de préstamos:** el interés de cada cuota se estima con la tasa sobre el balance pendiente y se corrige al registrar el pago; no reemplaza la tabla de amortización del banco. Un abono extraordinario no mueve la próxima cuota. Eliminar un pago revierte juntos capital, interés y fecha. El capital reduce la deuda y no es gasto; solo el interés lo es. En los reportes, las cuotas completas aparecerán en el flujo de caja.
 
 ## 4. Estructura de carpetas
 
@@ -141,10 +147,10 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Fase | Contenido | Se da por terminada cuando | Estado |
 |---|---|---|---|
 | 1. Arquitectura | Base de datos, seguridad, autenticación, reglas | Las reglas pasan pruebas contra PostgreSQL | Hecha |
-| 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Hecha. El menú muestra solo los módulos que funcionan; el resumen de metas llega con la Fase 5 |
+| 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Hecha. El menú muestra solo los módulos que funcionan |
 | 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Hecha. |
-| 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Hecha. Los avisos y fechas de tarjetas, préstamos y presupuestos llegan con la Fase 5 |
-| 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Tablas y reglas básicas listas |
+| 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Hecha |
+| 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Hecha |
 | 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Pendiente |
 | 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
 

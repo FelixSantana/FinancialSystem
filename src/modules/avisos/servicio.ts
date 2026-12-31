@@ -2,6 +2,8 @@ import { and, count, desc, eq, isNull, sql } from 'drizzle-orm'
 import type { Tx } from '../../db/con-usuario.ts'
 import { notifications as n, scheduledOccurrences as o } from '../../db/schema.ts'
 
+/** Olvida los avisos de algo que vuelve a estar por resolver, para que puedan salir otra vez. */
+export const olvidarAvisos = (tx: Tx, entidad: string) => tx.delete(n).where(eq(n.entityId, entidad))
 export const refrescarAvisos = (tx: Tx) => tx.execute(sql`select refresh_notifications()`)
 export const sinLeer = async (tx: Tx) => (await tx.select({ n: count() }).from(n).where(isNull(n.readAt)))[0]!.n
 export const listarAvisos = (tx: Tx) => tx.select({ id: n.id, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, ruleId: o.ruleId, readAt: n.readAt, createdAt: n.createdAt })

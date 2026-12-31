@@ -311,6 +311,8 @@ export const debts = pgTable('debts', {
   installmentAmount: dinero('installment_amount'),
   paymentFrequency: frequency('payment_frequency').notNull().default('monthly'),
   nextPaymentOn: date('next_payment_on'),
+  // Día original de la cuota: una del 31 cae el 28 en febrero y vuelve al 31 en marzo.
+  anchorDay: smallint('anchor_day'),
   payFromAccountId: uuid('pay_from_account_id'),
   status: debtStatus('status').notNull().default('active'),
   ...tiempos(),
@@ -329,8 +331,11 @@ export const debtPayments = pgTable('debt_payments', {
   principalTransferId: uuid('principal_transfer_id'),
   interestTransactionId: uuid('interest_transaction_id'),
   paidOn: date('paid_on').notNull(),
+  // Cuota que cubrió; vacío en un abono extraordinario.
+  dueOn: date('due_on'),
   isExtra: boolean('is_extra').notNull().default(false),
   notes: text('notes'),
+  deletedAt: instante('deleted_at'),
   ...tiempos(),
 }, (t) => [
   index('debt_payments_debt_idx').on(t.debtId, t.paidOn),
@@ -354,7 +359,8 @@ export const budgets = pgTable('budgets', {
   isDemo: boolean('is_demo').notNull().default(false),
   ...tiempos(),
 }, (t) => [
-  unique('budgets_start_uq').on(t.userId, t.categoryId, t.period, t.startsOn),
+  uniqueIndex('budgets_period_uq').on(t.userId, t.categoryId, t.currency, t.period).where(sql`${t.period} <> 'custom'`),
+  unique('budgets_start_uq').on(t.userId, t.categoryId, t.currency, t.period, t.startsOn),
   foreignKey({ name: 'budgets_category_fk', columns: [t.userId, t.categoryId], foreignColumns: [categories.userId, categories.id] }),
   check('budgets_valid', sql`${t.amount} > 0 and (${t.endsOn} is null or ${t.endsOn} >= ${t.startsOn}) and (${t.period} <> 'custom' or ${t.endsOn} is not null)`),
 ])
@@ -388,6 +394,7 @@ export const savingsContributions = pgTable('savings_contributions', {
   contributedOn: date('contributed_on').notNull(),
   notes: text('notes'),
   idempotencyKey: uuid('idempotency_key').notNull(),
+  deletedAt: instante('deleted_at'),
   createdAt: instante('created_at').notNull().defaultNow(),
 }, (t) => [
   unique('savings_contributions_idempotency_uq').on(t.userId, t.idempotencyKey),

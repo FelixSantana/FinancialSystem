@@ -47,9 +47,10 @@ export async function sincronizar(tx: Tx, userId: string, hoy: string) {
   return true
 }
 
-async function cuentaActiva(tx: Tx, id: string) {
-  const [c] = await tx.select({ currency: accounts.currency, status: accounts.status }).from(accounts).where(eq(accounts.id, id))
+async function cuentaActiva(tx: Tx, id: string, kind: 'income' | 'expense') {
+  const [c] = await tx.select({ type: accounts.type, currency: accounts.currency, status: accounts.status }).from(accounts).where(eq(accounts.id, id))
   if (c?.status !== 'active') throw new ErrorDeUso('Elige una cuenta activa.')
+  if (c.type === 'loan' || (c.type === 'credit_card' && kind === 'income')) throw new ErrorDeUso('Elige una cuenta de efectivo o banco, o una tarjeta si es un gasto.')
   return c.currency
 }
 async function bloquear(tx: Tx, id: string) {
@@ -61,7 +62,7 @@ const mayor = (a: string, b: string) => (a > b ? a : b)
 
 /** `id` lo propone el formulario: repetir el envío devuelve la misma programación. */
 export async function crearProgramacion(tx: Tx, userId: string, id: string, v: Programacion, hoy: string) {
-  const currency = await cuentaActiva(tx, v.accountId)
+  const currency = await cuentaActiva(tx, v.accountId, v.kind)
   const [regla] = await tx.insert(r).values({ ...v, id, userId, currency, generateFrom: mayor(v.startsOn, hoy) }).onConflictDoNothing({ target: r.id }).returning()
   if (regla) { await generar(tx, regla, hoy); await activar(tx, hoy) }
   return id
@@ -86,7 +87,7 @@ export async function proximaFecha(tx: Tx, regla: Regla, hoy: string) {
  * se conserva el inicio original y su día. Lo ejecutado, omitido o cancelado nunca cambia.
  */
 export async function editarProgramacion(tx: Tx, id: string, { kind, ...v }: Programacion, incluirPendientes: boolean, hoy: string) {
-  const regla = await bloquear(tx, id), currency = await cuentaActiva(tx, v.accountId), proxima = await proximaFecha(tx, regla, hoy)
+  const regla = await bloquear(tx, id), currency = await cuentaActiva(tx, v.accountId, kind), proxima = await proximaFecha(tx, regla, hoy)
   if (kind !== regla.kind) throw new ErrorDeUso('Una programación de gasto no puede pasar a ingreso, ni al revés. Crea otra.')
   const igual = v.startsOn === proxima && v.intervalCount === regla.intervalCount && v.intervalUnit === regla.intervalUnit && (v.anchorDay === 31) === (regla.anchorDay === 31)
   if (!igual && v.startsOn < hoy) throw new ErrorDeUso('La próxima fecha debe ser hoy o posterior.')
@@ -110,7 +111,7 @@ export async function editarProgramacion(tx: Tx, id: string, { kind, ...v }: Pro
 export async function pausarProgramacion(tx: Tx, id: string, activa: boolean, hoy: string) {
   const regla = await bloquear(tx, id)
   if (regla.isActive === activa) return
-  if (activa) await cuentaActiva(tx, regla.accountId)
+  if (activa) await cuentaActiva(tx, regla.accountId, regla.kind)
   const [nueva] = await tx.update(r).set({ isActive: activa, ...(activa && { generateFrom: mayor(regla.startsOn, hoy) }) }).where(eq(r.id, id)).returning()
   if (activa) { await generar(tx, nueva!, hoy); await activar(tx, hoy) } else await (await quitarProgramadas(tx, id))()
 }

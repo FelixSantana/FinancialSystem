@@ -17,7 +17,7 @@ export function Preferencias({ nombre, tema, avisos }: { nombre: string; tema: s
 }
 
 export function Demostracion({ cargada }: { cargada: boolean }) {
-  return <section className="panel p-6"><h2 className="text-lg font-bold">Datos de demostración</h2><p className="mb-4 mt-1 text-tenue">{cargada ? 'Hay tres cuentas de ejemplo con seis meses de movimientos ficticios y programaciones.' : 'Carga tres cuentas de ejemplo con seis meses de movimientos ficticios y programaciones para probar el sistema.'}</p>
+  return <section className="panel p-6"><h2 className="text-lg font-bold">Datos de demostración</h2><p className="mb-4 mt-1 text-tenue">{cargada ? 'Hay tres cuentas de ejemplo con seis meses de movimientos ficticios, programaciones, una tarjeta, un préstamo, presupuestos y metas.' : 'Carga tres cuentas de ejemplo con seis meses de movimientos ficticios y programaciones para probar el sistema.'}</p>
     {cargada ? <BotonAccion className="boton-2 text-gasto-texto" accion={accionEliminarDemo} pregunta="¿Eliminar los datos de demostración?" detalle="Se borran las cuentas de ejemplo y todo lo registrado en ellas, también lo que hayas agregado tú. Tus cuentas reales no cambian." confirmar="Eliminar"><Trash2 size={18} aria-hidden />Eliminar datos de demostración</BotonAccion> : <CargarDemo />}</section>
 }
 export const CargarDemo = () => <BotonAccion accion={accionCargarDemo}>Cargar datos de demostración</BotonAccion>

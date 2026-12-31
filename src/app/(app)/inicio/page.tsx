@@ -4,12 +4,14 @@ import Form from 'next/form'
 import Link from 'next/link'
 import { CargarDemo } from '@/components/configuracion'
 import { GraficoCategorias, GraficoFlujo } from '@/components/graficos'
-import { FilaCompromiso } from '@/components/compromisos'
+import { Barra } from '@/components/barra'
+import { claveEvento, FilaCompromiso } from '@/components/compromisos'
 import { Tabla } from '@/components/movimientos'
 import { formatoDinero } from '@/lib/dinero'
 import { esFecha, fechaCorta, finDeMes, formatoFecha, mesCorto, sumarDias } from '@/lib/fechas'
 import { leerFiltros } from '@/modules/movimientos/esquema'
 import { proximosCompromisos } from '@/modules/calendario/servicio'
+import { listarMetas } from '@/modules/metas/servicio'
 import { listarMovimientos } from '@/modules/movimientos/servicio'
 import { flujo, gastosPorCategoria, granoDe, indicadores, PERIODOS, rangoDe, resumenFinanciero, type Indicador, type Periodo } from '@/modules/resumen/servicio'
 import { contexto } from '@/server/contexto'
@@ -37,6 +39,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
   const r = await conUsuario(usuario.id, async (tx) => ({
     k: await indicadores(tx, moneda, hoy), resumen: (await resumenFinanciero(tx, corte)).find((x) => x.currency === moneda),
     puntos: await flujo(tx, moneda, rango.desde, rango.hasta), cats: await gastosPorCategoria(tx, moneda, rango.desde, rango.hasta),
+    metas: (await listarMetas(tx)).filter((g) => g.currency === moneda && (g.status === 'active' || g.status === 'achieved')).slice(0, 4),
     proximos: await proximosCompromisos(tx, moneda, sumarDias(hoy, 30)), ultimos: (await listarMovimientos(tx, { ...leerFiltros({}), hasta: hoy }, 6)).filas,
   }))
   const grano = granoDe(rango.desde, rango.hasta), puntos = r.puntos.map((p) => ({ ...p, etiqueta: grano === 'month' ? mesCorto(p.inicio) : grano === 'week' ? `Sem. ${fechaCorta(p.inicio)}` : fechaCorta(p.inicio) }))
@@ -48,7 +51,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
     { t: 'Ingresos del mes', v: r.k.ingresos.valor, Icono: ArrowDownLeft, c: 'text-ingreso-texto', n: <Variacion i={r.k.ingresos} contra={mismos} /> },
     { t: 'Gastos del mes', v: r.k.gastos.valor, Icono: ArrowUpRight, c: 'text-gasto-texto', n: <Variacion i={r.k.gastos} contra={mismos} bajarEsBueno /> },
     { t: 'Balance neto del mes', v: r.k.neto.valor, Icono: Scale, c: 'text-enlace', n: <Variacion i={r.k.neto} contra={mismos} /> },
-    { t: 'Disponible ahora', v: r.resumen?.available ?? '0', Icono: Wallet, c: 'text-enlace', n: <><p className="text-sm text-tenue">{dinero(r.k.saldo.valor)} en cuentas, menos {dinero(new Decimal(r.resumen?.committed ?? 0).plus(r.resumen?.reserved ?? 0).toFixed(2))} comprometidos este mes</p><Variacion i={r.k.saldo} contra={cierre} prefijo="Saldo en cuentas: " /></> },
+    { t: 'Disponible ahora', v: r.resumen?.available ?? '0', Icono: Wallet, c: 'text-enlace', n: <><p className="text-sm text-tenue">{dinero(r.k.saldo.valor)} en cuentas, menos {dinero(new Decimal(r.resumen?.committed ?? 0).plus(r.resumen?.reserved ?? 0).toFixed(2))} entre pagos de este mes y metas</p><Variacion i={r.k.saldo} contra={cierre} prefijo="Saldo en cuentas: " /></> },
     { t: 'Total ahorrado', v: r.k.ahorro.valor, Icono: PiggyBank, c: 'text-ingreso-texto', n: <><p className="text-sm text-tenue">En tus cuentas de ahorro</p><Variacion i={r.k.ahorro} contra={cierre} /></> },
     { t: 'Deudas pendientes', v: r.k.deuda.valor, Icono: CreditCard, c: 'text-gasto-texto', n: <Variacion i={r.k.deuda} contra={cierre} bajarEsBueno /> },
   ]
@@ -59,8 +62,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
       <section className="panel flex flex-wrap items-end justify-between gap-4 p-4"><nav aria-label="Período de los gráficos" className="flex flex-wrap gap-1">{Object.entries(PERIODOS).map(([k, t]) => { const a = !propio && k === periodo; return <Link key={k} scroll={false} href={url({ periodo: k })} aria-current={a ? 'true' : undefined} className={`grid h-11 place-items-center rounded-lg px-3.5 font-semibold ${a ? 'bg-azul text-white' : 'hover:bg-suave'}`}>{t}</Link> })}</nav>
         <Form action="/inicio" scroll={false} className="flex flex-wrap items-end gap-2 text-sm font-medium">{moneda !== perfil.baseCurrency && <input type="hidden" name="moneda" value={moneda} />}<label>Desde<input key={rango.desde} id="desde" name="desde" type="date" required defaultValue={rango.desde} className="campo mt-0.5" /></label><label>Hasta<input key={rango.hasta} id="hasta" name="hasta" type="date" required defaultValue={rango.hasta} className="campo mt-0.5" /></label><button className="boton-2">Ver período</button></Form></section>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"><div className="grid min-w-0 gap-6"><section className="panel p-5"><h2 className="text-lg font-bold">Ingresos y gastos</h2><p className="mb-3 text-tenue">Del {formatoFecha(rango.desde)} al {formatoFecha(rango.hasta)}</p><GraficoFlujo puntos={puntos} moneda={moneda} /></section>
-          <section className="panel p-5"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">Próximos compromisos</h2><Link href="/calendario" className="enlace">Ver calendario</Link></div><p className="text-tenue">Pendientes hasta el {formatoFecha(sumarDias(hoy, 30))}</p>{r.proximos.length ? <ul className="mt-2 divide-y divide-borde">{r.proximos.map((m) => <li key={m.ocurrencia ?? m.movimiento}><FilaCompromiso m={m} hoy={hoy} /></li>)}</ul> : <p className="mt-4 text-tenue">No tienes cobros ni pagos pendientes.</p>}</section></div>
-        <section className="panel p-5"><h2 className="mb-4 text-lg font-bold">Gastos por categoría</h2>{cats.length ? <GraficoCategorias datos={cats} total={total} moneda={moneda} /> : <p className="text-tenue">No hay gastos pagados en este período.</p>}</section></div>
+          <section className="panel p-5"><div className="flex items-center justify-between"><h2 className="text-lg font-bold">Próximos compromisos</h2><Link href="/calendario" className="enlace">Ver calendario</Link></div><p className="text-tenue">Pendientes hasta el {formatoFecha(sumarDias(hoy, 30))}</p>{r.proximos.length ? <ul className="mt-2 divide-y divide-borde">{r.proximos.map((m) => <li key={claveEvento(m)}><FilaCompromiso m={m} hoy={hoy} /></li>)}</ul> : <p className="mt-4 text-tenue">No tienes cobros ni pagos pendientes.</p>}</section></div>
+        <div className="grid min-w-0 gap-6"><section className="panel p-5"><h2 className="mb-4 text-lg font-bold">Gastos por categoría</h2>{cats.length ? <GraficoCategorias datos={cats} total={total} moneda={moneda} /> : <p className="text-tenue">No hay gastos pagados en este período.</p>}</section>
+          <section className="panel p-5"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Metas de ahorro</h2><Link href="/metas" className="enlace">Ver metas</Link></div>{r.metas.length ? <ul className="mt-3 grid gap-4">{r.metas.map((g) => <li key={g.id}><Link href={`/metas/${g.id}`} className="mb-1.5 flex justify-between gap-3 hover:underline"><span className="min-w-0 font-medium break-words">{g.name}</span><span className="tabular-nums">{g.avance}%</span></Link><Barra valor={g.avance} etiqueta={`Avance de ${g.name}`} tono="ingreso" /><p className="mt-1 text-sm tabular-nums text-tenue">{dinero(g.ahorrado)} de {dinero(g.objetivo)}</p></li>)}</ul> : <p className="mt-3 text-tenue">Todavía no tienes metas.</p>}</section></div></div>
       <section className="panel"><div className="flex items-center justify-between p-5 pb-2"><h2 className="text-lg font-bold">Últimos movimientos</h2><Link href="/movimientos" className="enlace">Ver todos</Link></div><Tabla filas={r.ultimos} hoy={hoy} confirmar={false} /></section>
     </div>
   )

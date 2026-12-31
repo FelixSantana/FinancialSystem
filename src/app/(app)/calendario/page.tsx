@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Info, Repeat } from 'lucide-react'
 import Link from 'next/link'
-import { DetalleEvento, enlaceEvento, estadoEvento } from '@/components/compromisos'
+import { claveEvento, DetalleEvento, enlaceEvento, estadoEvento } from '@/components/compromisos'
 import { Registrar } from '@/components/registrar'
 import { formatoDinero } from '@/lib/dinero'
 import { esFecha, finDeMes, formatoFecha, inicioDeMes, sumarDias, sumarMeses } from '@/lib/fechas'
@@ -22,7 +22,7 @@ const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const color = (m: Evento) => m.status === 'pending' ? 'border-transparent bg-pendiente-suave text-pendiente-texto' : m.kind === 'income' ? 'border-ingreso text-ingreso-texto' : m.kind === 'expense' ? 'border-gasto text-gasto-texto' : 'border-azul text-enlace'
 const punto = (m: Evento) => m.status === 'pending' ? 'bg-[#f2a600]' : m.kind === 'income' ? 'bg-ingreso' : m.kind === 'expense' ? 'bg-gasto' : 'bg-azul'
 const Icono = ({ m }: { m: Evento }) => { const I = m.kind === 'income' ? ArrowDownLeft : m.kind === 'expense' ? ArrowUpRight : Info; return <I size={14} aria-hidden className="shrink-0" /> }
-const Ficha = ({ m, hoy }: { m: Evento; hoy: string }) => <Link href={enlaceEvento(m)} title={`${m.description}, ${formatoDinero(m.signedAmount, m.currency)}, ${estadoEvento(m, hoy)}`} className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-sm hover:underline ${m.status === 'scheduled' ? 'border-dashed' : ''} ${color(m)}`}><Icono m={m} /><span className="truncate">{m.description}</span><span className="sr-only">, {estadoEvento(m, hoy)}</span></Link>
+const Ficha = ({ m, hoy }: { m: Evento; hoy: string }) => <Link href={enlaceEvento(m)} title={`${m.description}, ${m.signedAmount && `${formatoDinero(m.signedAmount, m.currency)}, `}${estadoEvento(m, hoy)}`} className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-sm hover:underline ${m.status === 'scheduled' ? 'border-dashed' : ''} ${color(m)}`}><Icono m={m} /><span className="truncate">{m.description}</span><span className="sr-only">, {estadoEvento(m, hoy)}</span></Link>
 
 export default async function Calendario({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { usuario, catalogo, hoy } = await contexto(), sp = await searchParams
@@ -36,7 +36,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const delDia = porDia.get(fecha) ?? [], limite = horizonte(hoy), flecha = 'grid size-11 place-items-center rounded-lg border border-control hover:bg-suave'
   const nombreDia = (d: string) => `${mayuscula(texto(d, { weekday: 'long', day: 'numeric', month: 'long' }))}${d === hoy ? ', hoy' : ''}: ${porDia.get(d)?.length ?? 0} movimientos`
   const panel = <section aria-label="Movimientos del día" className="panel p-5"><h2 className="text-lg font-bold">{mayuscula(texto(fecha, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>
-    {delDia.length ? <ul className="divide-y divide-borde">{delDia.map((m) => <li key={`${m.movimiento}${m.ocurrencia}`}><DetalleEvento m={m} hoy={hoy} /></li>)}</ul> : <p className="mt-2 text-tenue">No hay nada en este día.</p>}
+    {delDia.length ? <ul className="divide-y divide-borde">{delDia.map((m) => <li key={claveEvento(m)}><DetalleEvento m={m} hoy={hoy} /></li>)}</ul> : <p className="mt-2 text-tenue">No hay nada en este día.</p>}
     <div className="mt-4 flex flex-wrap gap-3"><Registrar key={fecha} catalogo={catalogo} hoy={hoy} fecha={fecha} />{fecha >= hoy && <Link href={`/programaciones/nueva?fecha=${fecha}`} className="boton-2"><Repeat size={18} aria-hidden />Programar desde este día</Link>}</div></section>
   return (
     <div className="grid gap-5"><h1 className="text-2xl font-bold">Calendario financiero</h1>
@@ -51,7 +51,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
             return <li key={d} className={`relative min-w-0 ${d === fecha ? 'bg-suave' : ''} ${vista === 'mes' ? `min-h-16 p-1 md:min-h-28 ${i % 7 ? 'border-l' : ''} ${i > 6 ? 'border-t' : ''} border-borde` : 'p-2 md:min-h-72'}`}>
               <Link href={url(d)} scroll={false} aria-label={nombreDia(d)} aria-current={d === fecha ? 'date' : undefined} className={`flex items-center gap-2 rounded-md ${vista === 'mes' ? 'after:absolute after:inset-0 md:after:hidden' : ''}`}><span className={`grid size-8 place-items-center rounded-full text-sm tabular-nums ${d === hoy ? 'bg-azul font-bold text-white' : fuera ? 'text-tenue' : 'font-medium'}`}>{Number(d.slice(8))}</span>{vista === 'semana' && <span className="font-medium md:hidden">{mayuscula(texto(d, { weekday: 'long' }))}</span>}</Link>
               {vista === 'mes' && <span aria-hidden className="flex flex-wrap gap-0.5 px-1 md:hidden">{l.slice(0, 4).map((m, j) => <span key={j} className={`size-2 rounded-full ${punto(m)}`} />)}</span>}
-              <ul className={`mt-1 grid gap-1 ${vista === 'mes' ? 'max-md:hidden' : ''}`}>{l.slice(0, max).map((m) => <li key={`${m.movimiento}${m.ocurrencia}`} className="min-w-0"><Ficha m={m} hoy={hoy} /></li>)}{l.length > max && <li><Link href={url(d)} scroll={false} className="px-1.5 text-sm font-semibold text-enlace hover:underline">{l.length - max} más</Link></li>}</ul></li> })}</ol></section>
+              <ul className={`mt-1 grid gap-1 ${vista === 'mes' ? 'max-md:hidden' : ''}`}>{l.slice(0, max).map((m) => <li key={claveEvento(m)} className="min-w-0"><Ficha m={m} hoy={hoy} /></li>)}{l.length > max && <li><Link href={url(d)} scroll={false} className="px-1.5 text-sm font-semibold text-enlace hover:underline">{l.length - max} más</Link></li>}</ul></li> })}</ol></section>
         {panel}</div>}
     </div>
   )

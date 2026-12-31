@@ -77,7 +77,7 @@ describe('listas', () => {
     expect(await n({ q: 'cafe' })).toEqual(['Café Jarabacoa']); expect(await n({ q: '%' })).toEqual(['100% algodón'])
     expect(await n({ clase: 'expense', orden: 'mayor' })).toEqual(['100% algodón', 'Café Jarabacoa']); expect(await n({ estado: 'pending' })).toEqual(['Sueldo'])
     expect(await n({ min: '80.01', max: '4,999' })).toEqual(['100% algodón']); expect(await n({ desde: '2026-03-01', hasta: '2026-03-31' })).toEqual(['Café Jarabacoa'])
-    expect((await lista()).totales).toEqual([{ currency: 'DOP', n: 4, ingresos: '0.00', gastos: '980.00', pendiente: '5000.00' }])
+    expect((await lista()).totales).toEqual([{ currency: 'DOP', n: 4, ingresos: '0.00', gastos: '980.00', abonos: '0.00', pendiente: '5000.00' }])
   })
   test('pagina sin repetir ni perder aunque coincida la fecha', async () => {
     for (let i = 0; i < 29; i++) await crear({ amount: String(i + 1) })
@@ -137,7 +137,7 @@ describe('ajustes, catálogos, adjuntos y demostración', () => {
   test.each(['2026-12-31', '2026-12-01', '2026-08-15'])('la demostración carga el %s y se borra sin tocar lo real', async (hoy) => {
     const u = await usuario(), real = await cuenta(u, '100')
     await como(u, (tx) => cargarDemo(tx, u, hoy)); expect(await falla(como(u, (tx) => cargarDemo(tx, u, hoy)))).toMatch(/ya están/); expect(await sinDeriva()).toEqual([])
-    const demo = (await como(u, (tx) => tx.select().from(s.accounts).where(eq(s.accounts.isDemo, true)))); expect(demo).toHaveLength(3)
+    const demo = (await como(u, (tx) => tx.select().from(s.accounts).where(eq(s.accounts.isDemo, true)))); expect(demo).toHaveLength(5)
     await como(u, (tx) => tx.execute(sql`select create_transfer(${randomUUID()}, ${demo[0]!.id}, ${real}, 50, 50, ${hoy}::date)`))
     await como(u, eliminarDemo)
     const r = await como(u, async (tx) => ({ c: await tx.select().from(s.accounts), t: await tx.select().from(s.transactions), x: await tx.select().from(s.transfers) }))

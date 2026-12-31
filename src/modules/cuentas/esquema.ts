@@ -21,4 +21,5 @@ export const nuevaCuenta = z.object({
 export type NuevaCuenta = z.output<typeof nuevaCuenta>
 export const cambiosCuenta = z.object({ ...datos, status: z.enum(['active', 'inactive', 'closed']) })
 export const ESTADOS_CUENTA = { active: 'Activa', inactive: 'Inactiva', closed: 'Cerrada' } as const
+/** En tarjetas y préstamos se escribe lo que se debe, en positivo. */
 export const ajuste = z.object({ real: saldo, motivo: obligatorio(300, 'Explica el motivo del ajuste.').min(5, 'Explica el motivo con al menos 5 caracteres.') })

@@ -3,24 +3,25 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { Catalogo } from '@/modules/catalogos/servicio'
 import { accionCrearMovimiento, accionEditarMovimiento, accionTransferir } from '@/modules/movimientos/acciones'
-import { TIPOS_GASTO } from '@/modules/movimientos/esquema'
+import { TIPOS_CARGO, TIPOS_GASTO } from '@/modules/movimientos/esquema'
 import { Campo, ErrorGeneral, useEnvio } from './formulario'
 
 type Clase = 'income' | 'expense'
-export type Inicial = { id?: string; description: string; amount: string; occurredOn: string; accountId: string; categoryId: string | null; subcategoryId: string | null; paymentMethodId: string | null; status: 'pending' | 'completed' | 'cancelled'; expenseType: string | null; incomeSource: string | null; notes: string | null }
+export type Inicial = { id?: string; description: string; amount: string; occurredOn: string; accountId: string; categoryId: string | null; subcategoryId: string | null; paymentMethodId: string | null; status: 'pending' | 'completed' | 'cancelled'; expenseType: string | null; chargeType?: string | null; incomeSource: string | null; notes: string | null }
 const ULTIMA = 'finanzas:ultima-cuenta'
 
-export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial = hoy, inicial, alGuardar }: { fecha?: string; clase: Clase; catalogo: Catalogo; hoy: string; inicial?: Inicial; alGuardar?: () => void }) {
+export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial = hoy, inicial, cuentaInicial, alGuardar }: { cuentaInicial?: string; fecha?: string; clase: Clase; catalogo: Catalogo; hoy: string; inicial?: Inicial; alGuardar?: () => void }) {
   const router = useRouter(), gasto = clase === 'expense', editando = !!inicial?.id
-  const cuentas = catalogo.cuentas.filter((c) => c.status === 'active' || c.id === inicial?.accountId)
+  const cuentas = catalogo.cuentas.filter((c) => (c.status === 'active' && c.type !== 'loan') || c.id === inicial?.accountId)
   const [fecha, setFecha] = useState(inicial?.occurredOn ?? fechaInicial), [estadoMov, setEstadoMov] = useState(inicial?.status ?? (fechaInicial > hoy ? 'pending' : 'completed'))
-  const [cuenta, setCuenta] = useState(inicial?.accountId ?? cuentas[0]?.id ?? ''), [categoria, setCategoria] = useState(inicial?.categoryId ?? '')
+  const [cuenta, setCuenta] = useState(inicial?.accountId ?? cuentaInicial ?? (cuentas.find((c) => !c.isLiability) ?? cuentas[0])?.id ?? ''), [categoria, setCategoria] = useState(inicial?.categoryId ?? '')
   // Solo es una comodidad de este navegador: preselecciona la cuenta usada la última vez.
-  useEffect(() => { if (inicial) return; try { const u = localStorage.getItem(ULTIMA); if (u && cuentas.some((c) => c.id === u)) setCuenta(u) } catch {} }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inicial || cuentaInicial) return; try { const u = localStorage.getItem(ULTIMA); if (u && cuentas.some((c) => c.id === u)) setCuenta(u) } catch {} }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const { enviar, enviando, estado } = useEnvio(editando ? accionEditarMovimiento : accionCrearMovimiento, (r) => {
     try { localStorage.setItem(ULTIMA, cuenta) } catch {}
     if (alGuardar) alGuardar(); else router.push(`/movimientos/${inicial?.id ?? r.id}`)
   })
+  const esTarjeta = catalogo.cuentas.find((c) => c.id === cuenta)?.type === 'credit_card', opcion = (c: (typeof cuentas)[number]) => <option key={c.id} value={c.id}>{c.name}</option>
   const futuro = fecha > hoy, subs = catalogo.subcategorias.filter((s) => s.categoryId === categoria && (!s.archivada || s.id === inicial?.subcategoryId))
   return (
     <form onSubmit={enviar} noValidate className="grid gap-4 sm:grid-cols-2">
@@ -28,9 +29,10 @@ export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial
       <Campo nombre="amount" etiqueta={`Importe (${catalogo.cuentas.find((c) => c.id === cuenta)?.currency ?? 'DOP'})`} estado={estado}>{(p) => <input {...p} autoFocus={!editando} inputMode="decimal" autoComplete="off" placeholder="0.00" defaultValue={inicial?.amount} className="campo text-xl font-semibold tabular-nums" />}</Campo>
       <Campo nombre="description" etiqueta="Descripción" estado={estado}>{(p) => <input {...p} maxLength={160} autoComplete="off" placeholder={gasto ? 'Ej. Supermercado' : 'Ej. Salario'} defaultValue={inicial?.description} />}</Campo>
       <Campo nombre="categoryId" etiqueta="Categoría" estado={estado}>{(p) => <select {...p} value={categoria} onChange={(e) => setCategoria(e.target.value)}><option value="">Elige una</option>{catalogo.categorias.filter((c) => c.kind === clase && (!c.archivada || c.id === inicial?.categoryId)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Campo>
-      <Campo nombre="accountId" etiqueta={gasto ? 'Cuenta de origen' : 'Cuenta de destino'} estado={estado}>{(p) => <select {...p} value={cuenta} onChange={(e) => setCuenta(e.target.value)}>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Campo>
+      <Campo nombre="accountId" etiqueta={gasto ? 'Cuenta de origen' : 'Cuenta de destino'} estado={estado}>{(p) => <select {...p} value={cuenta} onChange={(e) => setCuenta(e.target.value)}>{cuentas.filter((c) => !c.isLiability).map(opcion)}{cuentas.some((c) => c.isLiability) && <optgroup label={gasto ? 'Tarjetas de crédito' : 'Reembolso a tarjeta'}>{cuentas.filter((c) => c.isLiability).map(opcion)}</optgroup>}</select>}</Campo>
+      {gasto && esTarjeta && <Campo nombre="chargeType" etiqueta="Tipo de cargo" estado={estado} ayuda="Sube la deuda de la tarjeta; no descuenta de tu banco.">{(p) => <select {...p} defaultValue={inicial?.chargeType ?? 'purchase'}>{Object.entries(TIPOS_CARGO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>}
       <Campo nombre="occurredOn" etiqueta="Fecha" estado={estado}>{(p) => <input {...p} type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); if (e.target.value > hoy && estadoMov === 'completed') setEstadoMov('pending') }} />}</Campo>
-      <Campo nombre="status" etiqueta="Estado" estado={estado} ayuda={estadoMov === 'pending' ? 'No cambia el saldo hasta que lo confirmes.' : undefined}>{(p) => <select {...p} value={estadoMov} onChange={(e) => setEstadoMov(e.target.value as typeof estadoMov)}><option value="completed" disabled={futuro}>{gasto ? 'Pagado' : 'Recibido'}</option><option value="pending">Pendiente</option><option value="cancelled">Cancelado</option></select>}</Campo>
+      <Campo nombre="status" etiqueta="Estado" estado={estado} ayuda={estadoMov === 'pending' ? 'No cambia el saldo hasta que lo confirmes.' : undefined}>{(p) => <select {...p} value={estadoMov} onChange={(e) => setEstadoMov(e.target.value as typeof estadoMov)}><option value="completed" disabled={futuro}>{gasto ? esTarjeta ? 'Cargado' : 'Pagado' : 'Recibido'}</option><option value="pending">Pendiente</option><option value="cancelled">Cancelado</option></select>}</Campo>
       <details open={!!inicial} className="sm:col-span-2"><summary className="flex min-h-11 cursor-pointer items-center font-semibold text-enlace">Más detalles</summary>
         <div className="grid gap-4 pt-2 sm:grid-cols-2">
           {gasto ? <Campo nombre="expenseType" etiqueta="Tipo de gasto" estado={estado}>{(p) => <select {...p} defaultValue={inicial?.expenseType ?? 'variable'}>{Object.entries(TIPOS_GASTO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>

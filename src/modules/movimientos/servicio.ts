@@ -3,19 +3,22 @@ import type { Tx } from '../../db/con-usuario.ts'
 import { accounts, auditLogs, categories, paymentMethods, recurringRules, scheduledOccurrences, subcategories, transactionAttachments, transactions as t, transfers } from '../../db/schema.ts'
 import { ErrorDeUso } from '../../lib/error-de-uso.ts'
 import { leerDinero } from '../../lib/dinero.ts'
+import { olvidarAvisos } from '../avisos/servicio.ts'
+import { eliminarPago, pagoDeDeuda } from '../deudas/servicio.ts'
 import type { Filtros, Movimiento, Transferencia } from './esquema.ts'
 
 export const POR_PAGINA = 25
 
-async function monedaDe(tx: Tx, cuentaId: string) {
-  const [c] = await tx.select({ currency: accounts.currency }).from(accounts).where(eq(accounts.id, cuentaId))
+async function monedaDe(tx: Tx, cuentaId: string, paraMovimiento = false) {
+  const [c] = await tx.select({ currency: accounts.currency, type: accounts.type }).from(accounts).where(eq(accounts.id, cuentaId))
   if (!c) throw new ErrorDeUso('La cuenta elegida ya no existe.')
+  if (paraMovimiento && c.type === 'loan') throw new ErrorDeUso('En un préstamo no se registran gastos ni ingresos. Usa «Registrar pago» en Deudas.')
   return c.currency
 }
 
 /** Con la misma clave devuelve el movimiento ya creado, sin duplicarlo. */
 export async function crearMovimiento(tx: Tx, userId: string, clave: string, m: Movimiento) {
-  const currency = await monedaDe(tx, m.accountId)
+  const currency = await monedaDe(tx, m.accountId, true)
   const [nuevo] = await tx.insert(t).values({ ...m, userId, currency, direction: m.kind === 'income' ? 1 : -1, idempotencyKey: clave })
     .onConflictDoNothing({ target: [t.userId, t.idempotencyKey] }).returning({ id: t.id })
   if (nuevo) return nuevo.id
@@ -27,7 +30,8 @@ const editable = (id: string) => and(eq(t.id, id), inArray(t.kind, ['income', 'e
 const exigirUno = (filas: unknown[]) => { if (!filas.length) throw new ErrorDeUso('Ese movimiento ya no existe o no se puede modificar.') }
 
 export async function editarMovimiento(tx: Tx, id: string, { kind, ...m }: Movimiento) {
-  const currency = await monedaDe(tx, m.accountId)
+  const currency = await monedaDe(tx, m.accountId, true)
+  if (await pagoDeDeuda(tx, id)) throw new ErrorDeUso('Es parte de un pago de deuda. Elimínalo y regístralo de nuevo.')
   exigirUno(await tx.update(t).set({ ...m, currency }).where(and(editable(id), eq(t.kind, kind))).returning({ id: t.id }))
 }
 
@@ -44,11 +48,17 @@ export async function eliminarMovimiento(tx: Tx, id: string) {
   const [m] = await tx.select({ kind: t.kind, transferId: t.transferId }).from(t).where(and(eq(t.id, id), isNull(t.deletedAt)))
   if (!m) throw new ErrorDeUso('Ese movimiento ya no existe.')
   if (m.kind === 'opening') throw new ErrorDeUso('El saldo inicial no se elimina. Usa «Ajustar saldo» en la cuenta.')
-  if (m.transferId) await tx.execute(sql`select delete_transfer(${m.transferId})`)
+  const pago = await pagoDeDeuda(tx, id)
+  if (pago) return eliminarPago(tx, pago.id)
+  if (m.transferId) {
+    const [tr] = await tx.select({ purpose: transfers.purpose, destino: transfers.toAccountId }).from(transfers).where(eq(transfers.id, m.transferId))
+    await tx.execute(sql`select delete_transfer(${m.transferId})`)
+    if (tr?.purpose === 'card_payment') await olvidarAvisos(tx, tr.destino)
+  }
   else await tx.update(t).set({ deletedAt: new Date() }).where(eq(t.id, id))
 }
 
-export async function crearTransferencia(tx: Tx, clave: string, v: Transferencia) {
+export async function crearTransferencia(tx: Tx, clave: string, v: Transferencia, proposito: 'internal' | 'card_payment' | 'savings' = 'internal') {
   const [de, a] = [await monedaDe(tx, v.fromAccountId), await monedaDe(tx, v.toAccountId)]
   let recibe = v.fromAmount
   if (de !== a) {
@@ -56,7 +66,7 @@ export async function crearTransferencia(tx: Tx, clave: string, v: Transferencia
     if (!m || Number(m) <= 0) throw new ErrorDeUso(`Escribe cuánto llega a la cuenta de destino en ${a}.`)
     recibe = m
   }
-  return (await tx.execute<{ id: string }>(sql`select create_transfer(${clave}, ${v.fromAccountId}, ${v.toAccountId}, ${v.fromAmount}, ${recibe}, ${v.occurredOn}::date, 'internal', ${v.notes}) as id`)).rows[0]!.id
+  return (await tx.execute<{ id: string }>(sql`select create_transfer(${clave}, ${v.fromAccountId}, ${v.toAccountId}, ${v.fromAmount}, ${recibe}, ${v.occurredOn}::date, ${proposito}::transfer_purpose, ${v.notes}) as id`)).rows[0]!.id
 }
 
 function condiciones(f: Filtros): SQL | undefined {
@@ -72,7 +82,7 @@ function condiciones(f: Filtros): SQL | undefined {
 
 const columnas = {
   id: t.id, kind: t.kind, status: t.status, description: t.description, amount: t.amount, signedAmount: t.signedAmount, currency: t.currency,
-  occurredOn: t.occurredOn, isDemo: t.isDemo, categoria: categories.name, cuenta: accounts.name,
+  occurredOn: t.occurredOn, isDemo: t.isDemo, pasivo: accounts.isLiability, categoria: categories.name, cuenta: accounts.name,
   regla: scheduledOccurrences.ruleId, variable: sql<boolean>`coalesce(${recurringRules.isVariableAmount}, false)`,
 }
 const base = (tx: Tx) => tx.select(columnas).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
@@ -86,6 +96,7 @@ export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA)
     currency: t.currency, n: sql<number>`count(*)::int`,
     ingresos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'income' and ${t.status} = 'completed'), 0)::numeric(18,2)`,
     gastos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'expense' and ${t.status} = 'completed'), 0)::numeric(18,2)`,
+    abonos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'transfer_in'), 0)::numeric(18,2)`,
     pendiente: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.status} = 'pending'), 0)::numeric(18,2)`,
   }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId)).where(donde).groupBy(t.currency).orderBy(t.currency)
   const total = totales.reduce((s, x) => s + x.n, 0), paginas = Math.max(1, Math.ceil(total / limite)), pagina = Math.min(f.pagina, paginas)
@@ -95,7 +106,7 @@ export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA)
 
 export async function verMovimiento(tx: Tx, id: string) {
   const [m] = await tx.select({
-    ...columnas, accountId: t.accountId, categoryId: t.categoryId, subcategoryId: t.subcategoryId, paymentMethodId: t.paymentMethodId, expenseType: t.expenseType,
+    ...columnas, accountId: t.accountId, categoryId: t.categoryId, subcategoryId: t.subcategoryId, paymentMethodId: t.paymentMethodId, expenseType: t.expenseType, chargeType: t.chargeType,
     incomeSource: t.incomeSource, notes: t.notes, transferId: t.transferId, subcategoria: subcategories.name, metodo: paymentMethods.name,
   }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
     .leftJoin(subcategories, eq(subcategories.id, t.subcategoryId)).leftJoin(paymentMethods, eq(paymentMethods.id, t.paymentMethodId))
@@ -107,5 +118,5 @@ export async function verMovimiento(tx: Tx, id: string) {
   const historial = await tx.select({ id: auditLogs.id, action: auditLogs.action, before: auditLogs.before, after: auditLogs.after, createdAt: auditLogs.createdAt })
     .from(auditLogs).where(and(eq(auditLogs.tableName, 'transactions'), eq(auditLogs.recordId, id))).orderBy(desc(auditLogs.createdAt)).limit(30)
   const [tr] = m.transferId ? await tx.select().from(transfers).where(eq(transfers.id, m.transferId)) : []
-  return { ...m, adjuntos, historial, transferencia: tr ?? null }
+  return { ...m, adjuntos, historial, transferencia: tr ?? null, deuda: (await pagoDeDeuda(tx, id))?.debtId ?? null }
 }

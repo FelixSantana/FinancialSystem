@@ -5,7 +5,7 @@ import { accounts, categories, paymentMethods, subcategories } from '../../db/sc
 /** Todo lo que necesitan los formularios y filtros. Incluye lo archivado para poder leer el historial. */
 export async function leerCatalogo(tx: Tx) {
   return {
-    cuentas: await tx.select({ id: accounts.id, name: accounts.name, currency: accounts.currency, status: accounts.status, isDemo: accounts.isDemo, isLiability: accounts.isLiability }).from(accounts).orderBy(asc(accounts.name)),
+    cuentas: await tx.select({ id: accounts.id, name: accounts.name, type: accounts.type, currency: accounts.currency, status: accounts.status, isDemo: accounts.isDemo, isLiability: accounts.isLiability }).from(accounts).orderBy(asc(accounts.name)),
     categorias: await tx.select({ id: categories.id, name: categories.name, kind: categories.kind, archivada: sql<boolean>`${categories.archivedAt} is not null` }).from(categories).orderBy(asc(categories.name)),
     subcategorias: await tx.select({ id: subcategories.id, name: subcategories.name, categoryId: subcategories.categoryId, archivada: sql<boolean>`${subcategories.archivedAt} is not null` }).from(subcategories).orderBy(asc(subcategories.name)),
     metodos: await tx.select({ id: paymentMethods.id, name: paymentMethods.name, archivada: sql<boolean>`${paymentMethods.archivedAt} is not null` }).from(paymentMethods).orderBy(asc(paymentMethods.name)),
