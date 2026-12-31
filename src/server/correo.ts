@@ -2,6 +2,8 @@ import 'server-only'
 import { entorno } from './entorno'
 
 export const correoActivo = () => !!entorno().RESEND_API_KEY
+/** Sin correo no se puede confirmar de quién es una dirección: el registro sigue cerrado. */
+export const registroAbierto = () => entorno().OPEN_REGISTRATION === 'true' && correoActivo()
 const html = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** Nunca lanza: un fallo del proveedor queda en el registro del servidor, sin la dirección ni el contenido. */

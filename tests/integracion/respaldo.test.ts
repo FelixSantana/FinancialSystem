@@ -55,6 +55,26 @@ describe('copia de seguridad', () => {
     // Aunque el archivo diga que las filas son de otro, quedan a nombre de quien restaura.
     await restaurar((await alterada(`jsonb_set(j, '{datos,accounts,0,user_id}', to_jsonb('${beto}'::text))`))); expect(igual(await exportar(beto))).toEqual(suyo); expect(igual(await exportar())).toEqual(mio)
   })
+  test('restaurar no bloquea a las demás personas', async () => {
+    const beto = await usuario(); let soltar!: () => void; const espera = new Promise<void>((r) => { soltar = r })
+    let lista!: () => void; const restaurada = new Promise<void>((r) => { lista = r })
+    const larga = como(ana, async (tx) => { await restaurarDatos(tx, copia); lista(); await espera }); await restaurada
+    try { await dueno.query(`set statement_timeout = '3s'`); expect(await Promise.race([cuenta(beto, '80').then(() => 'pudo'), new Promise((r) => setTimeout(() => r('bloqueada'), 3000))])).toBe('pudo') } finally { soltar(); await larga; await dueno.query('reset statement_timeout') }
+    expect(await sinDeriva()).toEqual([])
+  })
+  test('la aplicación no puede apagar las reglas por su cuenta, y todo trigger de estas tablas tiene la condición', async () => {
+    const u = await usuario(), c = await cuenta(u, '100')
+    expect(await falla(como(u, async (tx) => { await tx.execute(sql`select set_config('app.restoring', 'on', true)`); await tx.execute(sql`insert into transactions (user_id, account_id, currency, kind, direction, amount, status, occurred_on, description, idempotency_key) values (${u}, ${c}, 'DOP', 'expense', -1, 101, 'completed', ${HOY}, 'x', gen_random_uuid())`) }))).toBe('FP001')
+    expect(await falla(como(u, (tx) => tx.execute(sql`insert into restore_runs values (pg_current_xact_id())`)))).toBe('42501')
+    // Después de restaurar, en la misma transacción, las reglas vuelven.
+    expect(await falla(como(u, async (tx) => { await restaurarDatos(tx, await exportarDatos(tx)); await tx.execute(sql`insert into transactions (user_id, account_id, currency, kind, direction, amount, status, occurred_on, description, idempotency_key) values (${u}, ${c}, 'DOP', 'expense', -1, 101, 'completed', ${HOY}, 'x', gen_random_uuid())`) }))).toBe('FP001')
+    expect((await dueno.query(`select tgrelid::regclass::text || '.' || tgname as t from pg_trigger where not tgisinternal and tgrelid::regclass::text = any(backup_tables()) and pg_get_triggerdef(oid) not like '%is_restoring()%'`)).rows).toEqual([])
+  })
+  test('cada persona tiene un cupo de comprobantes', async () => {
+    const u = await usuario(); await cuenta(u, '100'); const [m] = (await como(u, (tx) => tx.execute<{ id: string }>(sql`select id from transactions limit 1`))).rows
+    const pdf = Buffer.alloc(4 * 1024 * 1024); pdf.write('%PDF-')
+    expect(await falla(como(u, async (tx) => { for (let i = 0; i < 13; i++) { const r = (await tx.execute<{ id: string }>(sql`insert into transactions (user_id, account_id, currency, kind, direction, amount, status, occurred_on, description, idempotency_key) select user_id, account_id, currency, 'expense', -1, 1, 'pending', occurred_on, 'x', gen_random_uuid() from transactions where id = ${m!.id} returning id`)).rows[0]!; await guardarAdjunto(tx, u, r.id, 'g.pdf', pdf) } }))).toMatch(/50 MB/)
+  })
   test('los saldos salen del libro, no del archivo', async () => { await restaurar(await alterada(`jsonb_set(j, '{datos,accounts,0,current_balance}', '777')`)); expect(await sinDeriva()).toEqual([]) })
 })
 describe('registro de seguridad', () => {

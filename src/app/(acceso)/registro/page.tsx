@@ -1,3 +1,5 @@
+import { connection } from 'next/server'
 import { FormularioAcceso } from '@/components/formulario-acceso'
+import { registroAbierto } from '@/server/correo'
 export const metadata = { title: 'Crear cuenta' }
-export default function Registro() { return <><h1 className="text-3xl font-bold">Crea tu cuenta</h1><FormularioAcceso modo="registro" /></> }
+export default async function Registro() { await connection(); return <><h1 className="text-3xl font-bold">Crea tu cuenta</h1><FormularioAcceso modo="registro" abierto={registroAbierto()} /></> }

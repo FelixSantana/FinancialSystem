@@ -11,7 +11,7 @@ import { cache } from 'react'
 import pg from 'pg'
 import * as schema from '@/db/auth-schema'
 import { registrarSuceso, type Suceso } from '@/modules/seguridad/servicio'
-import { correoActivo, enviarCorreo } from './correo'
+import { correoActivo, enviarCorreo, registroAbierto } from './correo'
 import { conUsuario } from './db'
 import { entorno } from './entorno'
 import { mensajeDeError } from './errores'
@@ -24,6 +24,7 @@ const avisarCambio = (email: string) => enviarCorreo(email, 'Tu contraseña camb
 function crear() {
   const env = entorno()
   const permitidos = env.ALLOWED_EMAILS.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
+  const abierto = registroAbierto(), base = env.BETTER_AUTH_URL
   const local = new URL(env.BETTER_AUTH_URL).hostname === 'localhost'
   return betterAuth({
     appName: 'Finanzas Pro',
@@ -33,10 +34,22 @@ function crear() {
     emailAndPassword: {
       enabled: true, minPasswordLength: 12, maxPasswordLength: 128, resetPasswordTokenExpiresIn: 3600, revokeSessionsOnPasswordReset: true,
       ...(correoActivo() && { sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => enviarCorreo(user.email, 'Restablece tu contraseña', 'Pediste cambiar la contraseña de Finanzas Pro. El enlace sirve una sola vez y vence en una hora. Si no fuiste tú, ignora este mensaje: tu contraseña no cambió.', { texto: 'Elegir otra contraseña', url: `${env.BETTER_AUTH_URL}/restablecer?token=${encodeURIComponent(token)}` }) }),
-      onPasswordReset: async ({ user }) => { await anotar(user.id, 'password_reset'); after(() => avisarCambio(user.email)) },
+      ...(abierto && {
+        requireEmailVerification: true,
+        // La pantalla responde igual exista o no la cuenta; solo el dueño del correo se entera.
+        onExistingUserSignUp: async ({ user }: { user: { email: string } }) => enviarCorreo(user.email, 'Ya tienes una cuenta', 'Alguien intentó crear una cuenta en Finanzas Pro con este correo, pero ya existe una. Si fuiste tú y no recuerdas la contraseña, elige otra. Si no fuiste tú, ignora este mensaje.', { texto: 'Recuperar contraseña', url: `${base}/recuperar` }),
+      }),
+      // Abrir el enlace demuestra que el correo es suyo, y la contraseña que hubiera puesto otra persona deja de servir.
+      onPasswordReset: async ({ user }) => { if (!user.emailVerified) await (await auth().$context).internalAdapter.updateUser(user.id, { emailVerified: true }); await anotar(user.id, 'password_reset'); after(() => avisarCambio(user.email)) },
     },
+    ...(abierto && {
+      emailVerification: {
+        expiresIn: 60 * 60 * 24, sendOnSignUp: true, autoSignInAfterVerification: false,
+        sendVerificationEmail: async ({ user, token }: { user: { email: string }; token: string }) => enviarCorreo(user.email, 'Confirma tu correo', 'Confirma este correo para empezar a usar Finanzas Pro. El enlace vence en 24 horas. Si no creaste esta cuenta, no lo abras e ignora este mensaje.', { texto: 'Confirmar correo', url: `${base}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent('/entrar?confirmado=1')}` }),
+      },
+    }),
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
-    rateLimit: { enabled: true, storage: 'database', window: 60, max: 100, customRules: { '/change-password': { window: 60, max: 5 }, '/request-password-reset': { window: 300, max: 3 }, '/reset-password': { window: 60, max: 5 } } },
+    rateLimit: { enabled: true, storage: 'database', window: 60, max: 100, customRules: { '/change-password': { window: 60, max: 5 }, '/request-password-reset': { window: 300, max: 3 }, '/reset-password': { window: 60, max: 5 }, '/send-verification-email': { window: 300, max: 3 }, ...(abierto && { '/sign-up/email': { window: 3600, max: 5 } }) } },
     // El correo sale después de responder: el tiempo de respuesta no revela si la cuenta existe.
     advanced: { backgroundTasks: { handler: (p: Promise<unknown>) => after(() => p) } },
     hooks: {
@@ -50,9 +63,9 @@ function crear() {
     databaseHooks: {
       user: {
         create: {
-          // La app es personal: fuera de localhost, sin lista de correos nadie puede registrarse.
+          // Con el registro cerrado, fuera de localhost y sin lista de correos nadie puede registrarse.
           before: async (u) => {
-            if (permitidos.length ? !permitidos.includes(u.email.toLowerCase()) : !local)
+            if (!abierto && (permitidos.length ? !permitidos.includes(u.email.toLowerCase()) : !local))
               throw new APIError('FORBIDDEN', { message: 'Este correo no está autorizado para crear una cuenta.' })
           },
         },

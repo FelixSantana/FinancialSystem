@@ -55,7 +55,7 @@ Una migración nueva debe activar RLS, crear su política y conceder permisos a 
 ## Seguridad
 
 - `MIGRATION_DATABASE_URL` es el rol dueño: no la configures en el servidor web.
-- Al publicar, define `ALLOWED_EMAILS` con tu correo. Sin ella, nadie puede registrarse.
+- Al publicar, define `ALLOWED_EMAILS` con tu correo. Sin ella, nadie puede registrarse. Para abrir el registro a cualquiera, mira `OPEN_REGISTRATION` en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 - Para recuperar la contraseña hace falta un proveedor de correo (`RESEND_API_KEY`). Sin él, guárdala en un gestor.
 - La copia que se descarga desde Configuración no está cifrada y contiene todo.
 - Si no publicas en Vercel, pon delante un proxy que escriba `X-Forwarded-For`: el límite de intentos cuenta por esa dirección.

@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
-import { and, count, eq, isNull } from 'drizzle-orm'
+import { and, count, eq, isNull, sql } from 'drizzle-orm'
 import type { Tx } from '../../db/con-usuario.ts'
 import { transactionAttachments as a, transactions } from '../../db/schema.ts'
 import { ErrorDeUso } from '../../lib/error-de-uso.ts'
 
 export const MAXIMO = 4 * 1024 * 1024
+/** Todas las cuentas comparten el espacio de la base. */
+export const CUPO = 50 * 1024 * 1024
 
 /** El tipo se decide por el contenido; el que declara el navegador no es de fiar. */
 export function tipoReal(b: Buffer): string | null {
@@ -25,6 +27,10 @@ export async function guardarAdjunto(tx: Tx, userId: string, transactionId: stri
   if (!m) throw new ErrorDeUso('Ese movimiento ya no existe.')
   const [n] = await tx.select({ n: count() }).from(a).where(eq(a.transactionId, transactionId))
   if ((n?.n ?? 0) >= 5) throw new ErrorDeUso('Cada movimiento admite hasta 5 comprobantes.')
+  // El candado evita que dos subidas simultáneas pasen juntas el cupo.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('adjuntos:' || ${userId}, 0))`)
+  const [uso] = await tx.select({ n: sql<number>`coalesce(sum(${a.sizeBytes}), 0)::int` }).from(a)
+  if ((uso?.n ?? 0) + content.length > CUPO) throw new ErrorDeUso('Llegaste a los 50 MB de comprobantes. Elimina alguno para adjuntar otro.')
   await tx.insert(a).values({ ...(id && { id }), userId, transactionId, fileName: nombre.replace(/[\x00-\x1f\\/]/g, '_').slice(-120) || 'comprobante', mimeType, sizeBytes: content.length, sha256: createHash('sha256').update(content).digest('hex'), content })
 }
 export const leerAdjunto = async (tx: Tx, id: string) => (await tx.select().from(a).where(eq(a.id, id)))[0] ?? null

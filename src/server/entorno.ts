@@ -7,6 +7,8 @@ const esquema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, 'debe tener al menos 32 caracteres'),
   BETTER_AUTH_URL: z.url(),
   ALLOWED_EMAILS: z.string().default(''),
+  // 'true': cualquiera se registra, confirmando su correo. Necesita RESEND_API_KEY; sin ella sigue mandando la lista.
+  OPEN_REGISTRATION: z.string().default(''),
   // Sin clave de correo la aplicación funciona, pero no puede recuperar contraseñas.
   RESEND_API_KEY: z.string().default(''),
   EMAIL_FROM: z.string().default('Finanzas Pro <onboarding@resend.dev>'),
