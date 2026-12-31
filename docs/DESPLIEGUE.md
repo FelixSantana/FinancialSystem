@@ -5,6 +5,7 @@ Usa Vercel para la aplicación, Neon para PostgreSQL y Resend para el correo. Lo
 ## 1. Base de datos
 
 1. Crea un proyecto en [Neon](https://neon.tech) con PostgreSQL 16 o posterior, en la región más cercana a la que uses en Vercel.
+   Si tu organización de Neon la administra Vercel, créala desde Vercel, en **Storage**, con la autenticación de Neon apagada y **sin conectarla a ningún proyecto**: al conectarla, Vercel le daría a la aplicación la clave de administrador, que se salta los permisos por usuario.
 2. Copia la conexión **directa** (sin `-pooler`) del dueño de la base.
 3. Genera dos contraseñas, una por rol. Ejecuta esto dos veces:
 
@@ -31,6 +32,8 @@ node --env-file=.env.produccion.local scripts/roles.ts
 ```bash
 node --env-file=.env.produccion.local scripts/migrate.ts
 ```
+
+La base también acepta un dueño propio en lugar del administrador de Neon. La de producción actual usa `finanzas_owner`; si pierdes su clave, el administrador puede cambiarla desde el editor SQL de Neon con `ALTER ROLE finanzas_owner PASSWORD '…'`.
 
 ## 2. Correo
 
