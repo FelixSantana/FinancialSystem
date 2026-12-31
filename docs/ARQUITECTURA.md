@@ -38,7 +38,7 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 19. **Restaurar pide la contraseña** y se bloquea 15 minutos tras cinco fallos. No restaura avisos ni auditoría: los avisos se recalculan y el registro de auditoría no se puede reescribir.
 20. **Política de contenido con una clave por petición** (`src/proxy.ts`): un script inyectado no se ejecuta. A cambio, ninguna página se genera de antemano. Los estilos en línea se permiten porque los gráficos los usan.
 21. **La fecha siempre se muestra como DD/MM/YYYY**, el formato que pide el alcance. La moneda principal y la zona horaria sí se eligen en Configuración.
-22. **El registro se abre con `OPEN_REGISTRATION=true`** y exige confirmar el correo. Sin proveedor de correo sigue cerrado aunque la variable esté puesta. Registrar un correo que ya existe responde igual que uno nuevo y avisa solo a su dueño; restablecer la contraseña por correo confirma la dirección y anula la que hubiera puesto otra persona.
+22. **El registro se abre con `OPEN_REGISTRATION=true`**. Sin proveedor de correo el registro es directo, por decisión del dueño: nadie comprueba que la dirección sea de quien la escribe ni se puede recuperar la contraseña. Al configurar el correo, la confirmación se activa sola. Con ella, registrar un correo que ya existe responde igual que uno nuevo y avisa solo a su dueño; restablecer la contraseña por correo confirma la dirección y anula la que hubiera puesto otra persona.
 23. **Cada cuenta tiene hasta 50 MB de comprobantes**, porque todas comparten el espacio de la base.
 
 ## 2. Módulos y dependencias

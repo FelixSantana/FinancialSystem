@@ -12,7 +12,7 @@ const ERRORES: Record<string, string> = {
   INVALID_EMAIL: 'Escribe un correo válido.',
 }
 
-export function FormularioAcceso({ modo, recuperar, abierto, aviso }: { modo: 'entrar' | 'registro'; recuperar?: boolean; abierto?: boolean; aviso?: string }) {
+export function FormularioAcceso({ modo, recuperar, confirma, sinRecuperar, aviso }: { modo: 'entrar' | 'registro'; recuperar?: boolean; confirma?: boolean; sinRecuperar?: boolean; aviso?: string }) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -34,7 +34,7 @@ export function FormularioAcceso({ modo, recuperar, abierto, aviso }: { modo: 'e
           : ERRORES[r.error.code ?? ''] ?? 'No se pudo completar. Intenta de nuevo.')
         return
       }
-      if (nuevo && abierto) { setEnviado(true); return }
+      if (nuevo && confirma) { setEnviado(true); return }
       router.replace('/inicio'); router.refresh()
     } catch { setError('No hay conexión con el servidor. Intenta de nuevo.') } finally { setEnviando(false) }
   }
@@ -51,7 +51,7 @@ export function FormularioAcceso({ modo, recuperar, abierto, aviso }: { modo: 'e
       {nuevo && <label className="font-medium">Nombre<input id="name" name="name" required maxLength={80} autoComplete="name" className="campo" /></label>}
       <label className="font-medium">Correo electrónico<input id="email" name="email" type="email" required autoComplete="email" className="campo" /></label>
       <label className="font-medium">Contraseña<input id="password" name="password" type="password" required minLength={nuevo ? 12 : 1} maxLength={128} autoComplete={nuevo ? 'new-password' : 'current-password'} aria-describedby={nuevo ? 'ayuda-clave' : undefined} className="campo" /></label>
-      {nuevo && <p id="ayuda-clave" className="-mt-3 text-sm text-tenue">Mínimo 12 caracteres. Una frase larga es más fácil de recordar.</p>}
+      {nuevo && <p id="ayuda-clave" className="-mt-3 text-sm text-tenue">Mínimo 12 caracteres. Una frase larga es más fácil de recordar.{sinRecuperar && ' Guárdala bien: todavía no se puede recuperar si la olvidas.'}</p>}
       <p role="alert" className="text-gasto-texto empty:hidden">{error}</p>
       {sinConfirmar && <button type="button" className="boton-2" onClick={reenviar} disabled={enviando}>Enviar otro enlace</button>}
       <button className="boton" disabled={enviando}>{enviando ? 'Un momento…' : nuevo ? 'Crear cuenta' : 'Entrar'}</button>

@@ -55,7 +55,7 @@ La base también acepta un dueño propio en lugar del administrador de Neon. La 
 | `ALLOWED_EMAILS` | Tu correo |
 | `RESEND_API_KEY` | La clave de Resend |
 | `EMAIL_FROM` | Solo con dominio propio |
-| `OPEN_REGISTRATION` | `true` para que cualquiera se registre confirmando su correo. Exige `RESEND_API_KEY` y un dominio verificado. Con esto se ignora `ALLOWED_EMAILS` |
+| `OPEN_REGISTRATION` | `true` para que cualquiera se registre; se ignora `ALLOWED_EMAILS`. Si también hay `RESEND_API_KEY`, cada persona debe confirmar su correo, y entonces hace falta un dominio verificado |
 
 **No pongas `MIGRATION_DATABASE_URL` en Vercel.** Ese rol se salta los permisos por usuario.
 
