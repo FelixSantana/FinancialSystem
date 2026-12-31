@@ -12,7 +12,7 @@ const ERRORES: Record<string, string> = {
   INVALID_EMAIL: 'Escribe un correo válido.',
 }
 
-export function FormularioAcceso({ modo, recuperar, confirma, sinRecuperar, aviso }: { modo: 'entrar' | 'registro'; recuperar?: boolean; confirma?: boolean; sinRecuperar?: boolean; aviso?: string }) {
+export function FormularioAcceso({ modo, recuperar, confirma, sinRecuperar, legal, aviso }: { modo: 'entrar' | 'registro'; recuperar?: boolean; confirma?: boolean; sinRecuperar?: boolean; legal?: boolean; aviso?: string }) {
   const router = useRouter()
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -54,6 +54,7 @@ export function FormularioAcceso({ modo, recuperar, confirma, sinRecuperar, avis
       {nuevo && <p id="ayuda-clave" className="-mt-3 text-sm text-tenue">Mínimo 12 caracteres. Una frase larga es más fácil de recordar.{sinRecuperar && ' Guárdala bien: todavía no se puede recuperar si la olvidas.'}</p>}
       <p role="alert" className="text-gasto-texto empty:hidden">{error}</p>
       {sinConfirmar && <button type="button" className="boton-2" onClick={reenviar} disabled={enviando}>Enviar otro enlace</button>}
+      {nuevo && legal && <p className="text-sm text-tenue">Al crear tu cuenta confirmas que tienes al menos 18 años y aceptas los <Link className="enlace" href="/terminos" target="_blank">Términos de uso</Link> y la <Link className="enlace" href="/privacidad" target="_blank">Política de privacidad</Link>.</p>}
       <button className="boton" disabled={enviando}>{enviando ? 'Un momento…' : nuevo ? 'Crear cuenta' : 'Entrar'}</button>
       {recuperar && <Link className="enlace justify-self-start" href="/recuperar">Olvidé mi contraseña</Link>}
       <p className="text-tenue">{nuevo ? '¿Ya tienes cuenta? ' : '¿Primera vez aquí? '}<Link className="enlace" href={nuevo ? '/entrar' : '/registro'}>{nuevo ? 'Entrar' : 'Crear cuenta'}</Link></p>

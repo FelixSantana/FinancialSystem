@@ -9,6 +9,9 @@ const esquema = z.object({
   ALLOWED_EMAILS: z.string().default(''),
   // 'true': cualquiera se registra, y se ignora ALLOWED_EMAILS. Si además hay RESEND_API_KEY, tiene que confirmar su correo.
   OPEN_REGISTRATION: z.string().default(''),
+  // Nombre y correo públicos del responsable. Sin los dos, los términos y la privacidad no se publican.
+  LEGAL_NAME: z.string().trim().default(''),
+  LEGAL_EMAIL: z.union([z.literal(''), z.email()]).default(''),
   // Sin clave de correo la aplicación funciona, pero no puede recuperar contraseñas.
   RESEND_API_KEY: z.string().default(''),
   EMAIL_FROM: z.string().default('Finanzas Pro <onboarding@resend.dev>'),
