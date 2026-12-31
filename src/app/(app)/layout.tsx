@@ -15,7 +15,7 @@ export default async function Aplicacion({ children }: { children: React.ReactNo
       <div className="min-w-0">
         <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-borde bg-superficie px-3 py-2.5 sm:gap-3 md:px-8">
           <MenuMovil nombre={perfil.displayName} />
-          <Form action="/movimientos" role="search" className="relative max-w-lg flex-1"><Search size={18} aria-hidden className="absolute left-3 top-3.5 text-tenue" /><input id="busqueda-general" name="q" type="search" aria-label="Buscar movimientos" placeholder="Buscar movimientos" className="h-11 w-full rounded-lg bg-suave pl-10 pr-3 text-base placeholder:text-tenue" /></Form>
+          <Form action="/movimientos" role="search" className="relative max-w-lg flex-1"><Search size={18} aria-hidden className="absolute left-3 top-3.5 text-tenue" /><input id="busqueda-general" name="q" type="search" aria-label="Buscar en todo" placeholder="Buscar" className="h-11 w-full rounded-lg bg-suave pl-10 pr-3 text-base placeholder:text-tenue" /></Form>
           <Link href="/notificaciones" aria-label={avisos ? `Notificaciones: ${avisos} sin leer` : 'Notificaciones'} className="relative ml-auto grid size-11 shrink-0 place-items-center rounded-lg hover:bg-suave"><Bell size={22} aria-hidden />{avisos > 0 && <span aria-hidden className="absolute right-0.5 top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-[#c02d33] px-1 text-xs font-bold text-white">{avisos > 99 ? '99+' : avisos}</span>}</Link>
           <div><Registrar catalogo={catalogo} hoy={hoy} /></div>
         </header>

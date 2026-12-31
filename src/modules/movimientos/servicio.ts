@@ -80,6 +80,8 @@ function condiciones(f: Filtros): SQL | undefined {
   )
 }
 
+const ordenar = (o: Filtros['orden']) => ({ reciente: [desc(t.occurredOn), desc(t.createdAt), desc(t.id)], antiguo: [asc(t.occurredOn), asc(t.createdAt), asc(t.id)], mayor: [desc(t.amount), desc(t.id)], menor: [asc(t.amount), asc(t.id)] })[o]
+
 const columnas = {
   id: t.id, kind: t.kind, status: t.status, description: t.description, amount: t.amount, signedAmount: t.signedAmount, currency: t.currency,
   occurredOn: t.occurredOn, isDemo: t.isDemo, pasivo: accounts.isLiability, categoria: categories.name, cuenta: accounts.name,
@@ -91,7 +93,7 @@ export type Fila = Awaited<ReturnType<typeof listarMovimientos>>['filas'][number
 
 export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA) {
   const donde = condiciones(f)
-  const orden = { reciente: [desc(t.occurredOn), desc(t.createdAt), desc(t.id)], antiguo: [asc(t.occurredOn), asc(t.createdAt), asc(t.id)], mayor: [desc(t.amount), desc(t.id)], menor: [asc(t.amount), asc(t.id)] }[f.orden]
+  const orden = ordenar(f.orden)
   const totales = await tx.select({
     currency: t.currency, n: sql<number>`count(*)::int`,
     ingresos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'income' and ${t.status} = 'completed'), 0)::numeric(18,2)`,
@@ -104,10 +106,26 @@ export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA)
   return { filas, totales, total, pagina, paginas }
 }
 
+/** Los mismos filtros y orden que la lista, sin páginas. */
+export const movimientosParaExportar = (tx: Tx, f: Filtros, tope: number) => tx.select({ occurredOn: t.occurredOn, description: t.description, kind: t.kind, status: t.status, currency: t.currency, signedAmount: t.signedAmount, notes: t.notes, pasivo: accounts.isLiability, categoria: categories.name, subcategoria: subcategories.name, cuenta: accounts.name, metodo: paymentMethods.name })
+  .from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId)).leftJoin(subcategories, eq(subcategories.id, t.subcategoryId)).leftJoin(paymentMethods, eq(paymentMethods.id, t.paymentMethodId))
+  .where(condiciones(f)).orderBy(...ordenar(f.orden)).limit(tope)
+
+export type Coincidencia = { tipo: 'cuenta' | 'tarjeta' | 'deuda' | 'programacion'; id: string; nombre: string; detalle: string | null }
+/** Cuentas, tarjetas, deudas y programaciones cuyo nombre coincide. Los movimientos salen en la lista. */
+export async function buscar(tx: Tx, q: string) {
+  const patron = `%${q.replace(/[\\%_]/g, '\\$&')}%`
+  return (await tx.execute<Coincidencia>(sql`
+    select case a.type when 'credit_card' then 'tarjeta' when 'loan' then 'deuda' else 'cuenta' end as tipo, a.id, a.name as nombre, coalesce(d.creditor, a.institution) as detalle
+    from accounts a left join debts d on d.account_id = a.id where plain_text(concat_ws(' ', a.name, a.institution, d.creditor)) like plain_text(${patron})
+    union all select 'programacion', r.id, r.description, c.name from recurring_rules r left join categories c on c.id = r.category_id where r.deleted_at is null and plain_text(concat_ws(' ', r.description, c.name)) like plain_text(${patron})
+    order by 1, 3 limit 20`)).rows
+}
+
 export async function verMovimiento(tx: Tx, id: string) {
   const [m] = await tx.select({
     ...columnas, accountId: t.accountId, categoryId: t.categoryId, subcategoryId: t.subcategoryId, paymentMethodId: t.paymentMethodId, expenseType: t.expenseType, chargeType: t.chargeType,
-    incomeSource: t.incomeSource, notes: t.notes, transferId: t.transferId, subcategoria: subcategories.name, metodo: paymentMethods.name,
+    incomeSource: t.incomeSource, isUncertain: t.isUncertain, notes: t.notes, transferId: t.transferId, subcategoria: subcategories.name, metodo: paymentMethods.name,
   }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
     .leftJoin(subcategories, eq(subcategories.id, t.subcategoryId)).leftJoin(paymentMethods, eq(paymentMethods.id, t.paymentMethodId))
     .leftJoin(scheduledOccurrences, eq(scheduledOccurrences.id, t.occurrenceId)).leftJoin(recurringRules, eq(recurringRules.id, scheduledOccurrences.ruleId))

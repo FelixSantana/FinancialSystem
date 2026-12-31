@@ -25,7 +25,7 @@ beforeEach(async () => { ana = await usuario(); beto = await usuario(); banco = 
 afterAll(cerrar)
 
 const saldo = async (id: string, u = ana) => (await como(u, (tx) => tx.select({ b: accounts.currentBalance }).from(accounts).where(eq(accounts.id, id))))[0]?.b
-const gastar = (accountId: string, amount: string, occurredOn: string, cat = 'Supermercado', extra = {}) => como(ana, (tx) => crearMovimiento(tx, ana, randomUUID(), { kind: 'expense', description: 'Compra', amount, occurredOn, accountId, categoryId: cats.get(cat)!, subcategoryId: null, paymentMethodId: null, status: 'completed', expenseType: 'variable', chargeType: null, incomeSource: null, notes: null, ...extra }))
+const gastar = (accountId: string, amount: string, occurredOn: string, cat = 'Supermercado', extra = {}) => como(ana, (tx) => crearMovimiento(tx, ana, randomUUID(), { kind: 'expense', description: 'Compra', amount, occurredOn, accountId, categoryId: cats.get(cat)!, subcategoryId: null, paymentMethodId: null, status: 'completed', expenseType: 'variable', chargeType: null, incomeSource: null, isUncertain: false, notes: null, ...extra }))
 const tarjeta = (extra = {}, u = ana) => como(u, (tx) => crearTarjeta(tx, u, nuevaTarjeta.parse({ name: randomUUID(), creditLimit: '10000', closingDay: diaDe(D(-5)), dueDay: diaDe(D(3)), currency: 'DOP', owed: '0', openedOn: INICIO, ...extra })))
 const pagarT = (cardId: string, fromAmount: string, occurredOn = HOY, clave: string = randomUUID()) => como(ana, (tx) => pagarTarjeta(tx, clave, { cardId, fromAccountId: banco, fromAmount, occurredOn, notes: null }))
 const ver = async (id: string) => (await como(ana, (tx) => verTarjeta(tx, id)))!

@@ -14,6 +14,7 @@ export const programacion = z.object({
   description: obligatorio(160, 'Escribe una descripción.'),
   amount: importe,
   isVariableAmount: casilla,
+  isUncertain: casilla,
   accountId: z.uuid('Elige una cuenta.'),
   categoryId: z.uuid('Elige una categoría.'),
   frequency: z.enum(Object.keys(FRECUENCIAS) as [Frecuencia, ...Frecuencia[]], 'Elige una frecuencia.'),
@@ -28,6 +29,6 @@ export const programacion = z.object({
 }).refine((p) => !p.endsOn || p.endsOn >= p.startsOn, { path: ['endsOn'], message: 'Debe ser igual o posterior a la primera fecha.' })
   .transform(({ ultimoDia, avisosPropios, ...p }) => {
     const f = FRECUENCIAS[p.frequency], intervalUnit: Unidad = p.frequency === 'custom' ? p.intervalUnit : f.u
-    return { ...p, intervalUnit, intervalCount: p.frequency === 'custom' ? p.intervalCount : f.n, anchorDay: ancla(intervalUnit, p.startsOn, ultimoDia), reminderDays: avisosPropios ? p.reminderDays : null }
+    return { ...p, isUncertain: p.kind === 'income' && p.isUncertain, intervalUnit, intervalCount: p.frequency === 'custom' ? p.intervalCount : f.n, anchorDay: ancla(intervalUnit, p.startsOn, ultimoDia), reminderDays: avisosPropios ? p.reminderDays : null }
   })
 export type Programacion = z.output<typeof programacion>

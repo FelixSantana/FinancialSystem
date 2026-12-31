@@ -31,6 +31,9 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 12. **Las ocurrencias se guardan, no se calculan al vuelo.** Se genera un año por adelantado con clave única (programación, fecha). Se completan en la primera visita de cada día (`sincronizar`), sin tareas externas: si pasan semanas sin entrar, aparece todo lo atrasado, sin pagarlo. Cada ocurrencia copia los datos de su programación, así que editarla no reescribe lo anterior.
 13. **La ocurrencia refleja a su movimiento.** Un trigger la mueve entre pendiente, ejecutada y cancelada, y la base rechaza una ejecutada sin movimiento confirmado. Siete días antes se crea el movimiento pendiente, salvo que la programación pida confirmación manual.
 14. **`commitments` es la única lista de lo que falta por cobrar o pagar**: une pendientes, programados, estados de cuenta de tarjetas y cuotas de préstamos, sin repetirlos. De ahí salen el disponible, el calendario, el dashboard y los avisos.
+15. **La proyección parte de `cash_events`**, no de `commitments`. Un gasto con tarjeta no mueve el dinero el día del consumo, sino al vencer su corte: la vista agrupa lo consumido y lo programado por estado de cuenta futuro y muestra solo ese pago. El cálculo por escenarios (`src/modules/proyeccion/calculo.ts`) es una función pura.
+16. **Un reporte es un solo objeto `Informe`.** La pantalla, el Excel, el CSV y el PDF se generan de los mismos datos, así que no pueden contradecirse.
+17. **El Excel se escribe a mano** sobre `fflate`: es una hoja con formatos, y evita una biblioteca grande. El PDF usa `pdfkit`, sin navegador en el servidor.
 
 ## 2. Módulos y dependencias
 
@@ -123,7 +126,24 @@ No se suman monedas distintas: cada una tiene su propio renglón. La deuda total
 
 **Metas:** aportar desde la misma cuenta solo aparta el dinero; desde otra crea una transferencia. Ninguna cuenta puede tener apartado más de su saldo al aportar (FP013), ni una meta quedar en negativo (FP014).
 
-**Cuotas de préstamos:** el interés de cada cuota se estima con la tasa sobre el balance pendiente y se corrige al registrar el pago; no reemplaza la tabla de amortización del banco. Un abono extraordinario no mueve la próxima cuota. Eliminar un pago revierte juntos capital, interés y fecha. El capital reduce la deuda y no es gasto; solo el interés lo es. En los reportes, las cuotas completas aparecerán en el flujo de caja.
+**Cuotas de préstamos:** el interés de cada cuota se estima con la tasa sobre el balance pendiente y se corrige al registrar el pago; no reemplaza la tabla de amortización del banco. Un abono extraordinario no mueve la próxima cuota. Eliminar un pago revierte juntos capital, interés y fecha. El capital reduce la deuda y no es gasto; solo el interés lo es. En los reportes, las cuotas completas aparecen en el flujo de caja.
+
+### Cómo se proyecta
+
+| Escenario | Importes variables | Ingresos inciertos | Ingresos atrasados |
+|---|---|---|---|
+| Optimista | A favor, según el margen elegido | Incluidos, salvo que los excluyas | Cuentan hoy |
+| Normal | Como están registrados | Incluidos, salvo que los excluyas | Cuentan hoy |
+| Conservador | En contra, según el margen | Nunca | Nunca |
+
+- El margen es 5, 10, 20 o 30 %. Solo cambia lo marcado como variable; no se aplica a pagos de tarjetas ni a cuotas.
+- Los pagos atrasados se cuentan hoy en los tres escenarios.
+- Falta dinero el día en que el saldo de cierre queda bajo cero, sumando las cuentas de esa moneda. Una cuenta concreta puede quedar corta antes; no se detecta.
+- El gasto diario habitual es opcional y viene apagado. Es el promedio de los gastos variables sin programar de los últimos 90 días, tarjetas incluidas, y se descuenta por día desde mañana. Pide al menos 30 días de historia.
+- No se estiman los intereses que cobraría una tarjeta si no se paga completa.
+- El aviso automático usa 30 días, escenario normal y sin ingresos inciertos.
+
+**Patrimonio neto en varias monedas:** se suma con la última tasa registrada en Configuración hasta la fecha del reporte. Si falta una, se dice cuál y no se da un total.
 
 ## 4. Estructura de carpetas
 
@@ -151,7 +171,7 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Hecha. |
 | 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Hecha |
 | 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Hecha |
-| 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Pendiente |
+| 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Hecha |
 | 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
 
 ## 6. Riesgos
@@ -165,7 +185,8 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Errores de redondeo | `NUMERIC(18,2)`; en TypeScript, texto o Decimal | Probado |
 | Presentar dinero esperado como disponible | Conceptos separados desde la base | Probado |
 | Un cobro del día 31 que se desplaza después de febrero | `anchor_day` conserva el día original y cada fecha se calcula desde el inicio | Probado |
-| Mezclar monedas en un total | Resumen por moneda; tasas con fecha | Resumen probado; conversión en Fase 6 |
+| Mezclar monedas en un total | Resumen por moneda; tasas con fecha | Probado |
+| Contar un consumo con tarjeta y además su pago en la proyección | `cash_events` solo incluye el pago del corte | Probado |
 | Una programación editada reescribe el pasado | Lo ejecutado es un movimiento independiente y la base impide cambiar su ocurrencia | Probado |
 
 ### Técnicos
@@ -179,6 +200,7 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Fuerza bruta contra la contraseña | Límite de intentos guardado en la base | Comprobado |
 | Perder el acceso por olvidar la contraseña | Requiere un proveedor de correo | **Abierto**, Fase 7 |
 | Adjuntos privados accesibles por enlace | Archivo dentro de PostgreSQL con RLS y descarga autorizada | Probado |
+| Una fórmula escondida en un texto exportado | El CSV la neutraliza; en Excel se guarda como texto | Probado |
 | Pérdida de datos | Copias del proveedor y exportación propia | Pendiente, Fase 7 |
 
 `npm audit` señala avisos moderados en `drizzle-kit`, a través de una versión antigua de esbuild. Es una herramienta de desarrollo que no se ejecuta en producción.

@@ -9,7 +9,7 @@ import { CasillasAviso } from './casillas-aviso'
 import { Campo, ErrorGeneral, useEnvio } from './formulario'
 
 export type InicialProgramacion = {
-  id?: string; kind: 'income' | 'expense'; description: string; amount: string; isVariableAmount: boolean; accountId: string; categoryId: string | null; frequency: Frecuencia; intervalCount: number; intervalUnit: Unidad
+  id?: string; kind: 'income' | 'expense'; description: string; amount: string; isVariableAmount: boolean; isUncertain: boolean; accountId: string; categoryId: string | null; frequency: Frecuencia; intervalCount: number; intervalUnit: Unidad
   startsOn: string; ultimoDia: boolean; endsOn: string | null; createsPending: boolean; reminderDays: number[] | null
 }
 
@@ -24,7 +24,8 @@ export function FormularioProgramacion({ inicial: i, catalogo, pendientes = 0, a
       {editando ? <><input type="hidden" name="id" value={i.id} /><input type="hidden" name="kind" value={kind} /></> : <Campo nombre="kind" etiqueta="Tipo" estado={estado}>{(p) => <select {...p} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="expense">Gasto</option><option value="income">Ingreso</option></select>}</Campo>}
       <Campo nombre="description" etiqueta="Descripción" estado={estado}>{(p) => <input {...p} maxLength={160} autoComplete="off" placeholder={kind === 'expense' ? 'Ej. Internet' : 'Ej. Salario'} defaultValue={i.description} />}</Campo>
       <div><Campo nombre="amount" etiqueta={`Importe (${catalogo.cuentas.find((c) => c.id === cuenta)?.currency ?? 'DOP'})`} estado={estado}>{(p) => <input {...p} inputMode="decimal" autoComplete="off" placeholder="0.00" defaultValue={i.amount} className="campo text-xl font-semibold tabular-nums" />}</Campo>
-        <label className="flex min-h-11 items-center gap-2"><input id="isVariableAmount" name="isVariableAmount" type="checkbox" defaultChecked={i.isVariableAmount} className="size-5 accent-azul" />Cambia cada vez; este es un estimado</label></div>
+        <label className="flex min-h-11 items-center gap-2"><input id="isVariableAmount" name="isVariableAmount" type="checkbox" defaultChecked={i.isVariableAmount} className="size-5 accent-azul" />Cambia cada vez; este es un estimado</label>
+        {kind === 'income' && <label className="flex min-h-11 items-center gap-2"><input id="isUncertain" name="isUncertain" type="checkbox" defaultChecked={i.isUncertain} className="size-5 accent-azul" />No es seguro que llegue</label>}</div>
       <Campo nombre="categoryId" etiqueta="Categoría" estado={estado}>{(p) => <select {...p} key={kind} defaultValue={kind === i.kind ? i.categoryId ?? '' : ''}><option value="">Elige una</option>{catalogo.categorias.filter((c) => c.kind === kind && (!c.archivada || c.id === i.categoryId)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Campo>
       <Campo nombre="accountId" etiqueta="Cuenta" estado={estado}>{(p) => <select {...p} value={cuenta} onChange={(e) => setCuenta(e.target.value)}>{catalogo.cuentas.filter((c) => (!c.isLiability || (c.type === 'credit_card' && kind === 'expense')) && (c.status === 'active' || c.id === i.accountId)).map((c) => <option key={c.id} value={c.id}>{c.name}{c.status !== 'active' && ' (no activa)'}</option>)}</select>}</Campo>
       <div><Campo nombre="frequency" etiqueta="Frecuencia" estado={estado}>{(p) => <select {...p} value={frecuencia} onChange={(e) => setFrecuencia(e.target.value as Frecuencia)}>{Object.entries(FRECUENCIAS).map(([k, f]) => <option key={k} value={k}>{f.texto}</option>)}</select>}</Campo>

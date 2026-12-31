@@ -1,5 +1,5 @@
 'use client'
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChartPie, CreditCard, HandCoins, LayoutDashboard, List, LogOut, Menu, Repeat, Settings, Target, Wallet, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, ChartColumn, ChartPie, CreditCard, HandCoins, LayoutDashboard, List, LogOut, Menu, Repeat, Settings, Target, Wallet, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRef } from 'react'
@@ -13,7 +13,7 @@ const SECCIONES = [
   { href: '/calendario', texto: 'Calendario financiero', Icono: CalendarDays }, { href: '/programaciones', texto: 'Programaciones', Icono: Repeat },
   { href: '/cuentas', texto: 'Cuentas', Icono: Wallet }, { href: '/tarjetas', texto: 'Tarjetas de crédito', Icono: CreditCard },
   { href: '/deudas', texto: 'Deudas', Icono: HandCoins }, { href: '/presupuestos', texto: 'Presupuestos', Icono: ChartPie }, { href: '/metas', texto: 'Metas de ahorro', Icono: Target },
-  { href: '/configuracion', texto: 'Configuración', Icono: Settings },
+  { href: '/reportes', texto: 'Reportes', Icono: ChartColumn }, { href: '/configuracion', texto: 'Configuración', Icono: Settings },
 ]
 
 function Contenido({ nombre, alElegir }: { nombre: string; alElegir?: () => void }) {

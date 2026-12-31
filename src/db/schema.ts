@@ -232,6 +232,8 @@ export const transactions = pgTable('transactions', {
   expenseType: expenseType('expense_type'),
   chargeType: chargeType('charge_type'),
   incomeSource: text('income_source'),
+  // Un ingreso pendiente que quizá no llegue. La proyección puede dejarlo fuera.
+  isUncertain: boolean('is_uncertain').notNull().default(false),
   notes: text('notes'),
   transferId: uuid('transfer_id'),
   occurrenceId: uuid('occurrence_id'),

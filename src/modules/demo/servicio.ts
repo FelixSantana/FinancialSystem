@@ -60,6 +60,7 @@ export async function cargarDemo(tx: Tx, userId: string, hoy: string) {
     const filas = PLANTILLA.map(([d, kind, description, cat, importes, expenseType, donde]) => ({
       userId, accountId: cuenta[donde], currency: 'DOP', kind, direction: kind === 'income' ? 1 : -1, amount: String(importes[m % importes.length]),
       status: dia(d) <= hoy ? 'completed' as const : 'pending' as const, occurredOn: dia(d), description, categoryId: cats.get(`${kind}:${cat}`) ?? null, expenseType, idempotencyKey: randomUUID(),
+      isUncertain: description === 'Proyecto independiente' && dia(d) > hoy,
     })).filter((x, i) => x.amount !== '0' && (x.status === 'completed' || !esFija(PLANTILLA[i]!)))
     const mover = (a: string, monto: string, d: number) => dia(d) <= hoy ? tx.execute(sql`select create_transfer(${randomUUID()}, ${cuenta.banco}, ${a}, ${monto}, ${monto}, ${dia(d)}::date)`) : null
     await mover(cuenta.efectivo, '7000', 2)
@@ -78,7 +79,7 @@ export async function cargarDemo(tx: Tx, userId: string, hoy: string) {
   for (const [d, kind, description, cat, importes] of PLANTILLA.filter(esFija)) {
     const calendario = { startsOn: inicioDeMes(hoy), intervalCount: 1, intervalUnit: 'month' as const, anchorDay: d, endsOn: null }
     const startsOn = fechasDe(calendario, sumarDias(hoy, 1), sumarMeses(hoy, 2))[0]!
-    await crearProgramacion(tx, userId, randomUUID(), { ...calendario, startsOn, kind, description, amount: String(importes[0]), isVariableAmount: false, accountId: cuenta.banco, categoryId: cats.get(`${kind}:${cat}`)!, frequency: 'monthly', createsPending: true, reminderDays: null }, hoy)
+    await crearProgramacion(tx, userId, randomUUID(), { ...calendario, startsOn, kind, description, amount: String(importes[0]), isVariableAmount: false, isUncertain: false, accountId: cuenta.banco, categoryId: cats.get(`${kind}:${cat}`)!, frequency: 'monthly', createsPending: true, reminderDays: null }, hoy)
   }
 
   // Si ya tienes un presupuesto real de esa categoría, no se toca.

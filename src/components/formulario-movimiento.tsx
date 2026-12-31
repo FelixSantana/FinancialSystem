@@ -7,7 +7,7 @@ import { TIPOS_CARGO, TIPOS_GASTO } from '@/modules/movimientos/esquema'
 import { Campo, ErrorGeneral, useEnvio } from './formulario'
 
 type Clase = 'income' | 'expense'
-export type Inicial = { id?: string; description: string; amount: string; occurredOn: string; accountId: string; categoryId: string | null; subcategoryId: string | null; paymentMethodId: string | null; status: 'pending' | 'completed' | 'cancelled'; expenseType: string | null; chargeType?: string | null; incomeSource: string | null; notes: string | null }
+export type Inicial = { id?: string; description: string; amount: string; occurredOn: string; accountId: string; categoryId: string | null; subcategoryId: string | null; paymentMethodId: string | null; status: 'pending' | 'completed' | 'cancelled'; expenseType: string | null; chargeType?: string | null; incomeSource: string | null; isUncertain?: boolean; notes: string | null }
 const ULTIMA = 'finanzas:ultima-cuenta'
 
 export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial = hoy, inicial, cuentaInicial, alGuardar }: { cuentaInicial?: string; fecha?: string; clase: Clase; catalogo: Catalogo; hoy: string; inicial?: Inicial; alGuardar?: () => void }) {
@@ -33,6 +33,7 @@ export function FormularioMovimiento({ clase, catalogo, hoy, fecha: fechaInicial
       {gasto && esTarjeta && <Campo nombre="chargeType" etiqueta="Tipo de cargo" estado={estado} ayuda="Sube la deuda de la tarjeta; no descuenta de tu banco.">{(p) => <select {...p} defaultValue={inicial?.chargeType ?? 'purchase'}>{Object.entries(TIPOS_CARGO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>}
       <Campo nombre="occurredOn" etiqueta="Fecha" estado={estado}>{(p) => <input {...p} type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); if (e.target.value > hoy && estadoMov === 'completed') setEstadoMov('pending') }} />}</Campo>
       <Campo nombre="status" etiqueta="Estado" estado={estado} ayuda={estadoMov === 'pending' ? 'No cambia el saldo hasta que lo confirmes.' : undefined}>{(p) => <select {...p} value={estadoMov} onChange={(e) => setEstadoMov(e.target.value as typeof estadoMov)}><option value="completed" disabled={futuro}>{gasto ? esTarjeta ? 'Cargado' : 'Pagado' : 'Recibido'}</option><option value="pending">Pendiente</option><option value="cancelled">Cancelado</option></select>}</Campo>
+      {!gasto && estadoMov === 'pending' && <label className="flex min-h-11 items-center gap-2 sm:col-span-2"><input name="isUncertain" type="checkbox" defaultChecked={inicial?.isUncertain} className="size-5 accent-azul" />No es seguro que llegue</label>}
       <details open={!!inicial} className="sm:col-span-2"><summary className="flex min-h-11 cursor-pointer items-center font-semibold text-enlace">Más detalles</summary>
         <div className="grid gap-4 pt-2 sm:grid-cols-2">
           {gasto ? <Campo nombre="expenseType" etiqueta="Tipo de gasto" estado={estado}>{(p) => <select {...p} defaultValue={inicial?.expenseType ?? 'variable'}>{Object.entries(TIPOS_GASTO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>

@@ -7,6 +7,7 @@ import type { Catalogo } from '@/modules/catalogos/servicio'
 import { CLASES, nombreEstado, ORDENES, type Filtros } from '@/modules/movimientos/esquema'
 import type { Fila, listarMovimientos } from '@/modules/movimientos/servicio'
 import { Confirmar } from './confirmar'
+import { Descargas } from './descargas'
 
 const ICONOS = { income: ArrowDownLeft, expense: ArrowUpRight, transfer_in: ArrowLeftRight, transfer_out: ArrowLeftRight, adjustment: Scale, opening: Scale }
 
@@ -59,6 +60,7 @@ export function Listado({ ruta, fijo, tarjeta, f, datos, catalogo, hoy }: { ruta
       {datos.total ? <>
         <div className="grid gap-1 border-b border-borde px-5 py-3 text-tenue">{datos.totales.map((t) => <p key={t.currency} className="flex flex-wrap gap-x-6 gap-y-1"><span>{t.n} {t.n === 1 ? 'movimiento' : 'movimientos'}{datos.totales.length > 1 && ` en ${t.currency}`}</span>
           {clase !== 'expense' && <span>{tarjeta ? 'Reembolsos' : 'Recibido'} <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.ingresos, t.currency)}</b></span>}{clase !== 'income' && <span>{tarjeta ? 'Consumos y cargos' : 'Pagado'} <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.gastos, t.currency)}</b></span>}{tarjeta && <span>Pagos <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.abonos, t.currency)}</b></span>}<span>Pendiente <b className="font-semibold tabular-nums text-tinta">{formatoDinero(t.pendiente, t.currency)}</b></span></p>)}</div>
+        <div className="border-b border-borde px-5 py-3"><Descargas url={enlace('', f, { pagina: 1, tipo: 'movimientos' } as never)} /></div>
         <Tabla filas={datos.filas} hoy={hoy} />
         {datos.paginas > 1 && <nav aria-label="Páginas" className="flex items-center justify-between gap-3 border-t border-borde p-4">{datos.pagina > 1 ? <Link className="boton-2" href={enlace(ruta, f, { pagina: datos.pagina - 1 })}>Anterior</Link> : <span />}<span className="text-tenue">Página {datos.pagina} de {datos.paginas}</span>{datos.pagina < datos.paginas ? <Link className="boton-2" href={enlace(ruta, f, { pagina: datos.pagina + 1 })}>Siguiente</Link> : <span />}</nav>}
       </> : <div className="p-8"><p className="font-semibold">{activo ? 'Ningún movimiento coincide con estos filtros.' : 'Todavía no hay nada registrado aquí.'}</p><p className="mt-1 text-tenue">{activo ? <Link href={ruta} className="enlace">Quitar filtros</Link> : 'Usa el botón Registrar para agregar el primero.'}</p></div>}

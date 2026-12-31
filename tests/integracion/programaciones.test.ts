@@ -127,6 +127,7 @@ describe('compromisos, calendario y avisos', () => {
   })
   test('avisos: anticipación, sin repetir, propios, vencidos y cerrados al resolver', async () => {
     const avisos = () => como(ana, listarAvisos), n = () => como(ana, sinLeer)
+    await cuenta(ana, '90000') // con dinero de sobra: aquí no se prueba el aviso de faltante
     const id = await crear({ startsOn: D(3) }); await crear({ startsOn: D(3), description: 'Sin avisos', avisosPropios: 'on' }); await crear({ startsOn: D(6), description: 'Muy pronto', avisosPropios: 'on', reminderDays: ['1'] })
     await sync(HOY); expect((await avisos()).map((x) => [x.type, x.title, x.body])).toEqual([['payment_due', 'Internet', `Pago de RD$ 1,500.00 para el ${D(3).split('-').reverse().join('/')}`]])
     await como(ana, (tx) => tx.execute(sql`select refresh_notifications()`)); expect(await n()).toBe(1); expect(await como(beto, listarAvisos)).toEqual([])

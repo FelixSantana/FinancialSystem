@@ -64,6 +64,20 @@
       "when": 1798755875216,
       "tag": "0008_reglas_administracion",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798756800787,
+      "tag": "0009_proyeccion",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798756801264,
+      "tag": "0010_reglas_proyeccion",
+      "breakpoints": true
     }
   ]
 }

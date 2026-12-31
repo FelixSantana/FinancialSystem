@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { esFecha } from '../../lib/fechas.ts'
 import { leerDinero } from '../../lib/dinero.ts'
-import { fecha, idOpcional, importe, obligatorio, textoOpcional } from '../../lib/formulario.ts'
+import { casilla, fecha, idOpcional, importe, obligatorio, textoOpcional } from '../../lib/formulario.ts'
 
 export const TIPOS_GASTO = { variable: 'Variable', fixed: 'Fijo', extraordinary: 'Extraordinario', personal: 'Personal', professional: 'Profesional' } as const
 export const CLASES = { income: 'Ingreso', expense: 'Gasto', transfer_out: 'Transferencia enviada', transfer_in: 'Transferencia recibida', adjustment: 'Ajuste', opening: 'Saldo inicial' } as const
@@ -25,8 +25,9 @@ export const movimiento = z.object({
   expenseType: z.enum(['fixed', 'variable', 'extraordinary', 'personal', 'professional']).optional(),
   chargeType: z.enum(['purchase', 'interest', 'fee']).optional(),
   incomeSource: textoOpcional(120),
+  isUncertain: casilla,
   notes: textoOpcional(1000),
-}).transform((m) => ({ ...m, chargeType: m.kind === 'expense' ? m.chargeType ?? null : null, expenseType: m.kind === 'expense' ? m.expenseType ?? 'variable' as const : null, incomeSource: m.kind === 'income' ? m.incomeSource : null }))
+}).transform((m) => ({ ...m, isUncertain: m.kind === 'income' && m.status === 'pending' && m.isUncertain, chargeType: m.kind === 'expense' ? m.chargeType ?? null : null, expenseType: m.kind === 'expense' ? m.expenseType ?? 'variable' as const : null, incomeSource: m.kind === 'income' ? m.incomeSource : null }))
 export type Movimiento = z.output<typeof movimiento>
 
 export const transferencia = z.object({

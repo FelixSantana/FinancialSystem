@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js'
-import { ArrowDownLeft, ArrowUpRight, CreditCard, PiggyBank, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { TriangleAlert, ArrowDownLeft, ArrowUpRight, CreditCard, PiggyBank, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import Form from 'next/form'
 import Link from 'next/link'
 import { CargarDemo } from '@/components/configuracion'
@@ -9,6 +9,7 @@ import { claveEvento, FilaCompromiso } from '@/components/compromisos'
 import { Tabla } from '@/components/movimientos'
 import { formatoDinero } from '@/lib/dinero'
 import { esFecha, fechaCorta, finDeMes, formatoFecha, mesCorto, sumarDias } from '@/lib/fechas'
+import { proximoFaltante } from '@/modules/proyeccion/servicio'
 import { leerFiltros } from '@/modules/movimientos/esquema'
 import { proximosCompromisos } from '@/modules/calendario/servicio'
 import { listarMetas } from '@/modules/metas/servicio'
@@ -35,12 +36,12 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
   const d = uno('desde'), h = uno('hasta')
   // Tope de cinco años para que el gráfico siga siendo legible.
   const propio = esFecha(d) && esFecha(h) && d <= h && d >= sumarDias(h, -1827) ? { desde: d, hasta: h } : null
-  const periodo: Periodo = uno('periodo') in PERIODOS ? (uno('periodo') as Periodo) : '30d', rango = propio ?? rangoDe(periodo, hoy), corte = finDeMes(hoy)
+  const periodo: Periodo = Object.hasOwn(PERIODOS, uno('periodo')) ? (uno('periodo') as Periodo) : '30d', rango = propio ?? rangoDe(periodo, hoy), corte = finDeMes(hoy)
   const r = await conUsuario(usuario.id, async (tx) => ({
     k: await indicadores(tx, moneda, hoy), resumen: (await resumenFinanciero(tx, corte)).find((x) => x.currency === moneda),
     puntos: await flujo(tx, moneda, rango.desde, rango.hasta), cats: await gastosPorCategoria(tx, moneda, rango.desde, rango.hasta),
     metas: (await listarMetas(tx)).filter((g) => g.currency === moneda && (g.status === 'active' || g.status === 'achieved')).slice(0, 4),
-    proximos: await proximosCompromisos(tx, moneda, sumarDias(hoy, 30)), ultimos: (await listarMovimientos(tx, { ...leerFiltros({}), hasta: hoy }, 6)).filas,
+    falta: await proximoFaltante(tx, moneda), proximos: await proximosCompromisos(tx, moneda, sumarDias(hoy, 30)), ultimos: (await listarMovimientos(tx, { ...leerFiltros({}), hasta: hoy }, 6)).filas,
   }))
   const grano = granoDe(rango.desde, rango.hasta), puntos = r.puntos.map((p) => ({ ...p, etiqueta: grano === 'month' ? mesCorto(p.inicio) : grano === 'week' ? `Sem. ${fechaCorta(p.inicio)}` : fechaCorta(p.inicio) }))
   const suma = (l: { total: string }[]) => l.reduce((a, x) => a.plus(x.total), new Decimal(0)).toFixed(2), total = suma(r.cats)
@@ -58,6 +59,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">Hola, {perfil.displayName.split(' ')[0]}</h1>{monedas.length > 1 && <nav aria-label="Moneda" className="flex gap-1 rounded-lg bg-suave p-1">{monedas.map((m) => <Link key={m} href={`/inicio?moneda=${m}`} aria-current={m === moneda ? 'true' : undefined} className={`grid h-11 place-items-center rounded-md px-4 font-semibold ${m === moneda ? 'bg-superficie shadow-sm' : 'text-tenue'}`}>{m}</Link>)}</nav>}</div>
+      {r.falta && <p className="flex items-start gap-3 rounded-xl bg-pendiente-suave p-4 text-pendiente-texto"><TriangleAlert size={22} aria-hidden className="mt-0.5 shrink-0" /><span><b>Podría faltarte dinero el {formatoFecha(r.falta.fecha)}.</b> Con lo registrado, tus cuentas quedarían en {dinero(r.falta.saldo)}. <Link href={`/reportes/proyeccion?horizonte=30d&inciertos=no&moneda=${moneda}`} className="font-semibold underline underline-offset-4">Ver la proyección</Link></span></p>}
       <section aria-label="Resumen" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{tarjetas.map(({ t, v, Icono, c, n }) => <div key={t} className="panel p-5"><div className="flex items-center justify-between gap-3"><h2 className="font-medium text-tenue">{t}</h2><span className={`grid size-10 place-items-center rounded-lg bg-suave ${c}`}><Icono size={20} aria-hidden /></span></div><p className="mb-1.5 mt-1 text-2xl font-bold tabular-nums">{dinero(v)}</p>{n}</div>)}</section>
       <section className="panel flex flex-wrap items-end justify-between gap-4 p-4"><nav aria-label="Período de los gráficos" className="flex flex-wrap gap-1">{Object.entries(PERIODOS).map(([k, t]) => { const a = !propio && k === periodo; return <Link key={k} scroll={false} href={url({ periodo: k })} aria-current={a ? 'true' : undefined} className={`grid h-11 place-items-center rounded-lg px-3.5 font-semibold ${a ? 'bg-azul text-white' : 'hover:bg-suave'}`}>{t}</Link> })}</nav>
         <Form action="/inicio" scroll={false} className="flex flex-wrap items-end gap-2 text-sm font-medium">{moneda !== perfil.baseCurrency && <input type="hidden" name="moneda" value={moneda} />}<label>Desde<input key={rango.desde} id="desde" name="desde" type="date" required defaultValue={rango.desde} className="campo mt-0.5" /></label><label>Hasta<input key={rango.hasta} id="hasta" name="hasta" type="date" required defaultValue={rango.hasta} className="campo mt-0.5" /></label><button className="boton-2">Ver período</button></Form></section>
