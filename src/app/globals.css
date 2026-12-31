@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
-@theme {
+@theme static {
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --color-marino: #142b52;
   --color-marino-claro: #21406f;
@@ -15,16 +15,47 @@
   --color-borde: #dfe4ee;
   --color-tinta: #17223b;
   --color-tenue: #56617a;
+  --color-superficie: #ffffff;
+  --color-suave: #eef2f9;
+  --color-control: #8792aa;
+  --color-enlace: #2563eb;
+  --color-pendiente-texto: #8a5a00;
+  --color-pendiente-suave: #fdf1d3;
+  --color-serie-1: #257de0;
+  --color-serie-2: #f47230;
+  --color-serie-3: #00b894;
+  --color-serie-4: #f2a600;
+  --color-serie-5: #ee7fac;
+  --color-serie-6: #8a94a8;
 }
 @layer base {
   html { color-scheme: light; }
+  html:has([data-tema="dark"]) {
+    color-scheme: dark;
+    --color-marino: #0f1d38; --color-marino-claro: #21406f; --color-fondo: #0e1626; --color-superficie: #17233b; --color-suave: #20304f;
+    --color-borde: #2c3d5e; --color-tinta: #eaf0fb; --color-tenue: #a9b6cf; --color-control: #6d7f9f; --color-enlace: #8ab0ff;
+    --color-ingreso: #1fa971; --color-ingreso-texto: #55d39d; --color-gasto-texto: #ff9396;
+    --color-pendiente-texto: #f4c862; --color-pendiente-suave: #3d3318;
+    --color-serie-1: #338ced; --color-serie-2: #e76624; --color-serie-3: #00a888; --color-serie-4: #d28e05; --color-serie-5: #e24d8b; --color-serie-6: #7d8aa3;
+  }
+  @media (prefers-color-scheme: dark) { html:has([data-tema="system"]) {
+    color-scheme: dark;
+    --color-marino: #0f1d38; --color-marino-claro: #21406f; --color-fondo: #0e1626; --color-superficie: #17233b; --color-suave: #20304f;
+    --color-borde: #2c3d5e; --color-tinta: #eaf0fb; --color-tenue: #a9b6cf; --color-control: #6d7f9f; --color-enlace: #8ab0ff;
+    --color-ingreso: #1fa971; --color-ingreso-texto: #55d39d; --color-gasto-texto: #ff9396;
+    --color-pendiente-texto: #f4c862; --color-pendiente-suave: #3d3318;
+    --color-serie-1: #338ced; --color-serie-2: #e76624; --color-serie-3: #00a888; --color-serie-4: #d28e05; --color-serie-5: #e24d8b; --color-serie-6: #7d8aa3;
+  } }
   body { @apply bg-fondo text-tinta antialiased; }
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 3px solid var(--color-azul); outline-offset: 2px; }
 }
 @layer components {
-  .panel { @apply rounded-xl border border-borde bg-white shadow-sm; }
-  .campo { @apply mt-1.5 h-11 w-full rounded-lg border border-[#8792aa] bg-white px-3 text-base aria-invalid:border-gasto-texto; }
-  .boton { @apply inline-flex h-11 items-center justify-center rounded-lg bg-azul px-5 font-semibold text-white hover:bg-azul-oscuro disabled:opacity-60; }
+  .panel { @apply rounded-xl border border-borde bg-superficie shadow-sm; }
+  .campo { @apply mt-1.5 h-11 w-full rounded-lg border border-control bg-superficie px-3 text-base aria-invalid:border-gasto-texto; }
+  .boton-2 { @apply inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-control bg-superficie px-4 font-semibold hover:bg-suave disabled:opacity-60; }
+  .enlace { @apply font-semibold text-enlace underline-offset-4 hover:underline; }
+  .boton { @apply inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-azul px-5 font-semibold text-white hover:bg-azul-oscuro disabled:opacity-60; }
 }
+dialog::backdrop { background: rgb(10 20 40 / .55); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

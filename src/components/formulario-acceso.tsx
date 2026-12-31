@@ -43,7 +43,7 @@ export function FormularioAcceso({ modo }: { modo: 'entrar' | 'registro' }) {
       {nuevo && <p id="ayuda-clave" className="-mt-3 text-sm text-tenue">Mínimo 12 caracteres. Una frase larga es más fácil de recordar.</p>}
       <p role="alert" className="text-gasto-texto empty:hidden">{error}</p>
       <button className="boton" disabled={enviando}>{enviando ? 'Un momento…' : nuevo ? 'Crear cuenta' : 'Entrar'}</button>
-      <p className="text-tenue">{nuevo ? '¿Ya tienes cuenta? ' : '¿Primera vez aquí? '}<Link className="font-semibold text-azul underline-offset-4 hover:underline" href={nuevo ? '/entrar' : '/registro'}>{nuevo ? 'Entrar' : 'Crear cuenta'}</Link></p>
+      <p className="text-tenue">{nuevo ? '¿Ya tienes cuenta? ' : '¿Primera vez aquí? '}<Link className="enlace" href={nuevo ? '/entrar' : '/registro'}>{nuevo ? 'Entrar' : 'Crear cuenta'}</Link></p>
     </form>
   )
 }

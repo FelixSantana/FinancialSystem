@@ -1,21 +1,26 @@
-import { LogOut } from 'lucide-react'
-import { Logo } from '@/components/logo'
-import { Navegacion } from '@/components/navegacion'
-import { accionSalir } from '@/modules/acceso/acciones'
-import { exigirUsuario } from '@/server/auth'
+import { Search } from 'lucide-react'
+import Form from 'next/form'
+import Link from 'next/link'
+import { ProveedorAviso } from '@/components/aviso'
+import { BarraLateral, MenuMovil } from '@/components/navegacion'
+import { Registrar } from '@/components/registrar'
+import { contexto } from '@/server/contexto'
 
 export default async function Aplicacion({ children }: { children: React.ReactNode }) {
-  const usuario = await exigirUsuario()
+  const { perfil, catalogo, hoy } = await contexto()
   return (
-    <div className="md:grid md:grid-cols-[250px_minmax(0,1fr)]">
-      <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-10 focus:rounded-lg focus:bg-white focus:p-3">Saltar al contenido</a>
-      <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 bg-marino p-4 text-white md:sticky md:top-0 md:h-dvh md:flex-col md:flex-nowrap md:items-stretch md:justify-start md:gap-8 md:p-5">
-        <Logo />
-        <div className="order-last w-full md:order-none md:flex-1"><Navegacion /></div>
-        <div className="flex items-center justify-between gap-2"><span className="hidden min-w-0 truncate text-sm md:block" title={usuario.email}>{usuario.name}</span>
-          <form action={accionSalir}><button aria-label="Cerrar sesión" title="Cerrar sesión" className="grid size-11 place-items-center rounded-lg hover:bg-marino-claro focus-visible:outline-white"><LogOut size={20} aria-hidden /></button></form></div>
-      </aside>
-      <main id="contenido" className="mx-auto w-full max-w-6xl px-4 py-7 md:px-10 md:py-10">{children}</main>
-    </div>
+    <div data-tema={perfil.theme} className="min-h-dvh lg:grid lg:grid-cols-[250px_minmax(0,1fr)]"><ProveedorAviso>
+      <a href="#contenido" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-20 focus:rounded-lg focus:bg-superficie focus:p-3">Saltar al contenido</a>
+      <BarraLateral nombre={perfil.displayName} />
+      <div className="min-w-0">
+        <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-borde bg-superficie px-3 py-2.5 sm:gap-3 md:px-8">
+          <MenuMovil nombre={perfil.displayName} />
+          <Form action="/movimientos" role="search" className="relative max-w-lg flex-1"><Search size={18} aria-hidden className="absolute left-3 top-3.5 text-tenue" /><input id="busqueda-general" name="q" type="search" aria-label="Buscar movimientos" placeholder="Buscar movimientos" className="h-11 w-full rounded-lg bg-suave pl-10 pr-3 text-base placeholder:text-tenue" /></Form>
+          <div className="ml-auto"><Registrar catalogo={catalogo} hoy={hoy} /></div>
+        </header>
+        {catalogo.cuentas.some((c) => c.isDemo) && <p className="bg-pendiente-suave px-4 py-2.5 text-pendiente-texto md:px-8">Hay datos de demostración cargados. No son tuyos. <Link href="/configuracion" className="font-semibold underline underline-offset-4">Eliminarlos</Link></p>}
+        <main id="contenido" className="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">{children}</main>
+      </div>
+    </ProveedorAviso></div>
   )
 }

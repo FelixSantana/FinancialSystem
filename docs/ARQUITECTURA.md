@@ -1,6 +1,6 @@
 # Finanzas Pro: arquitectura
 
-Documento de la Fase 1. Describe lo que ya está construido y el rumbo de lo que falta; el estado de cada fase está en la sección 5.
+Describe lo que ya está construido y el rumbo de lo que falta; el estado de cada fase está en la sección 5.
 
 ## 1. Arquitectura tecnológica
 
@@ -8,7 +8,7 @@ Documento de la Fase 1. Describe lo que ya está construido y el rumbo de lo que
 |---|---|---|
 | Interfaz y servidor | Next.js 16 (App Router), React 19, TypeScript estricto | Páginas y Server Actions en un solo proyecto desplegable en Vercel |
 | Estilos | Tailwind CSS 4, Inter, Lucide | La paleta pedida vive como variables en `src/app/globals.css` |
-| Gráficos | Recharts (desde la Fase 2) | Según el alcance |
+| Gráficos | Recharts | Según el alcance |
 | Base de datos | PostgreSQL 16 | `NUMERIC`, transacciones, RLS y triggers |
 | Acceso a datos | Drizzle ORM y migraciones SQL | Consultas tipadas sin esconder el SQL, necesario para RLS y triggers |
 | Autenticación | Better Auth, sesiones en PostgreSQL | Ver decisión 1 |
@@ -24,7 +24,10 @@ Documento de la Fase 1. Describe lo que ya está construido y el rumbo de lo que
 5. **Claves foráneas compuestas `(user_id, id)`.** PostgreSQL no aplica RLS al comprobar claves foráneas. Con una clave simple se podría enlazar una cuenta ajena conociendo su identificador.
 6. **Eliminar es anular.** Los movimientos se marcan con `deleted_at`, el saldo se revierte y `audit_logs` guarda el antes y el después. La aplicación no tiene permiso `DELETE` sobre el historial.
 7. **Fechas financieras como `DATE`**, calculadas en `America/Santo_Domingo`. Los instantes técnicos son `TIMESTAMPTZ`.
-8. **`credit_card_transactions` es una vista**, no una tabla: duplicar los consumos permitiría que las dos copias se contradijeran.
+8. **Los comprobantes se guardan en PostgreSQL** (`bytea`, hasta 4 MB y 5 por movimiento). Los protege la misma RLS que al movimiento y entran en la misma copia de seguridad, sin contratar otro servicio. El tipo se decide por el contenido del archivo. Si el volumen crece, conviene pasarlos a un almacén de objetos privado.
+9. **Las comparaciones del dashboard son equivalentes.** Ingresos y gastos se comparan con los mismos días del mes anterior; los saldos, con su cierre. Sin dato anterior no se muestra porcentaje.
+10. **Los datos de demostración viven en cuentas marcadas `is_demo`**, y un trigger marca todo lo que se registra en ellas. `delete_demo_data()` es la única operación que borra movimientos físicamente, y antes devuelve el saldo a las cuentas reales.
+11. **`credit_card_transactions` es una vista**, no una tabla: duplicar los consumos permitiría que las dos copias se contradijeran.
 
 ## 2. Módulos y dependencias
 
@@ -135,14 +138,12 @@ Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes 
 | Fase | Contenido | Se da por terminada cuando | Estado |
 |---|---|---|---|
 | 1. Arquitectura | Base de datos, seguridad, autenticación, reglas | Las reglas pasan pruebas contra PostgreSQL | Hecha |
-| 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Siguiente. Existe una base: acceso, Inicio y Cuentas |
-| 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Base de datos lista |
+| 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Hecha. El menú muestra solo los módulos que funcionan; el resumen de metas llega con la Fase 5 |
+| 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Hecha. «Convertir en recurrente» llega con la Fase 4 |
 | 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Tablas listas |
 | 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Tablas y reglas básicas listas |
 | 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Pendiente |
 | 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
-
-Las Fases 2 y 3 conviene hacerlas entrelazadas: un dashboard solo puede mostrar datos reales si se pueden registrar ingresos y gastos.
 
 ## 6. Riesgos
 
@@ -168,7 +169,7 @@ Las Fases 2 y 3 conviene hacerlas entrelazadas: un dashboard solo puede mostrar 
 | Desconocidos que se registran en la app publicada | `ALLOWED_EMAILS`; sin ella, solo se admite registro en localhost | Comprobado |
 | Fuerza bruta contra la contraseña | Límite de intentos guardado en la base | Comprobado |
 | Perder el acceso por olvidar la contraseña | Requiere un proveedor de correo | **Abierto**, Fase 7 |
-| Adjuntos privados accesibles por enlace | Almacenamiento privado y descarga autorizada | Diseñado, Fase 3 |
+| Adjuntos privados accesibles por enlace | Archivo dentro de PostgreSQL con RLS y descarga autorizada | Probado |
 | Pérdida de datos | Copias del proveedor y exportación propia | Pendiente, Fase 7 |
 
 `npm audit` señala avisos moderados en `drizzle-kit`, a través de una versión antigua de esbuild. Es una herramienta de desarrollo que no se ejecuta en producción.

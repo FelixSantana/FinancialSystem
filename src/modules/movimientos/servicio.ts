@@ -1,0 +1,109 @@
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm'
+import type { Tx } from '../../db/con-usuario.ts'
+import { accounts, auditLogs, categories, paymentMethods, subcategories, transactionAttachments, transactions as t, transfers } from '../../db/schema.ts'
+import { ErrorDeUso } from '../../lib/error-de-uso.ts'
+import { leerDinero } from '../../lib/dinero.ts'
+import type { Filtros, Movimiento, Transferencia } from './esquema.ts'
+
+export const POR_PAGINA = 25
+
+async function monedaDe(tx: Tx, cuentaId: string) {
+  const [c] = await tx.select({ currency: accounts.currency }).from(accounts).where(eq(accounts.id, cuentaId))
+  if (!c) throw new ErrorDeUso('La cuenta elegida ya no existe.')
+  return c.currency
+}
+
+/** Con la misma clave devuelve el movimiento ya creado, sin duplicarlo. */
+export async function crearMovimiento(tx: Tx, userId: string, clave: string, m: Movimiento) {
+  const currency = await monedaDe(tx, m.accountId)
+  const [nuevo] = await tx.insert(t).values({ ...m, userId, currency, direction: m.kind === 'income' ? 1 : -1, idempotencyKey: clave })
+    .onConflictDoNothing({ target: [t.userId, t.idempotencyKey] }).returning({ id: t.id })
+  if (nuevo) return nuevo.id
+  const [previo] = await tx.select({ id: t.id }).from(t).where(eq(t.idempotencyKey, clave))
+  return previo!.id
+}
+
+const editable = (id: string) => and(eq(t.id, id), inArray(t.kind, ['income', 'expense']), isNull(t.deletedAt))
+const exigirUno = (filas: unknown[]) => { if (!filas.length) throw new ErrorDeUso('Ese movimiento ya no existe o no se puede modificar.') }
+
+export async function editarMovimiento(tx: Tx, id: string, { kind, ...m }: Movimiento) {
+  const currency = await monedaDe(tx, m.accountId)
+  exigirUno(await tx.update(t).set({ ...m, currency }).where(and(editable(id), eq(t.kind, kind))).returning({ id: t.id }))
+}
+
+/** Marca como recibido o pagado en la fecha indicada. Si ya lo estaba, no hace nada. */
+export async function ejecutarMovimiento(tx: Tx, id: string, fecha: string) {
+  const filas = await tx.update(t).set({ status: 'completed', occurredOn: fecha }).where(and(editable(id), eq(t.status, 'pending'))).returning({ id: t.id })
+  if (!filas.length) exigirUno(await tx.select({ id: t.id }).from(t).where(and(editable(id), eq(t.status, 'completed'))))
+}
+
+export async function eliminarMovimiento(tx: Tx, id: string) {
+  const [m] = await tx.select({ kind: t.kind, transferId: t.transferId }).from(t).where(and(eq(t.id, id), isNull(t.deletedAt)))
+  if (!m) throw new ErrorDeUso('Ese movimiento ya no existe.')
+  if (m.kind === 'opening') throw new ErrorDeUso('El saldo inicial no se elimina. Usa «Ajustar saldo» en la cuenta.')
+  if (m.transferId) await tx.execute(sql`select delete_transfer(${m.transferId})`)
+  else await tx.update(t).set({ deletedAt: new Date() }).where(eq(t.id, id))
+}
+
+export async function crearTransferencia(tx: Tx, clave: string, v: Transferencia) {
+  const [de, a] = [await monedaDe(tx, v.fromAccountId), await monedaDe(tx, v.toAccountId)]
+  let recibe = v.fromAmount
+  if (de !== a) {
+    const m = leerDinero(v.toAmount ?? '')
+    if (!m || Number(m) <= 0) throw new ErrorDeUso(`Escribe cuánto llega a la cuenta de destino en ${a}.`)
+    recibe = m
+  }
+  return (await tx.execute<{ id: string }>(sql`select create_transfer(${clave}, ${v.fromAccountId}, ${v.toAccountId}, ${v.fromAmount}, ${recibe}, ${v.occurredOn}::date, 'internal', ${v.notes}) as id`)).rows[0]!.id
+}
+
+function condiciones(f: Filtros): SQL | undefined {
+  const patron = f.q ? `%${f.q.replace(/[\\%_]/g, '\\$&')}%` : null
+  return and(
+    isNull(t.deletedAt),
+    patron ? sql`plain_text(concat_ws(' ', ${t.description}, ${t.notes}, ${t.incomeSource}, ${categories.name}, ${accounts.name})) like plain_text(${patron})` : undefined,
+    f.clase === 'transfer' ? inArray(t.kind, ['transfer_in', 'transfer_out']) : f.clase === 'adjustment' ? inArray(t.kind, ['adjustment', 'opening']) : f.clase ? eq(t.kind, f.clase) : undefined,
+    f.estado ? eq(t.status, f.estado) : undefined, f.cuenta ? eq(t.accountId, f.cuenta) : undefined, f.categoria ? eq(t.categoryId, f.categoria) : undefined,
+    f.desde ? gte(t.occurredOn, f.desde) : undefined, f.hasta ? lte(t.occurredOn, f.hasta) : undefined, f.min ? gte(t.amount, f.min) : undefined, f.max ? lte(t.amount, f.max) : undefined,
+  )
+}
+
+const columnas = {
+  id: t.id, kind: t.kind, status: t.status, description: t.description, amount: t.amount, signedAmount: t.signedAmount, currency: t.currency,
+  occurredOn: t.occurredOn, isDemo: t.isDemo, categoria: categories.name, cuenta: accounts.name,
+}
+const base = (tx: Tx) => tx.select(columnas).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId)).$dynamic()
+export type Fila = Awaited<ReturnType<typeof listarMovimientos>>['filas'][number]
+
+export async function listarMovimientos(tx: Tx, f: Filtros, limite = POR_PAGINA) {
+  const donde = condiciones(f)
+  const orden = { reciente: [desc(t.occurredOn), desc(t.createdAt), desc(t.id)], antiguo: [asc(t.occurredOn), asc(t.createdAt), asc(t.id)], mayor: [desc(t.amount), desc(t.id)], menor: [asc(t.amount), asc(t.id)] }[f.orden]
+  const totales = await tx.select({
+    currency: t.currency, n: sql<number>`count(*)::int`,
+    ingresos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'income' and ${t.status} = 'completed'), 0)::numeric(18,2)`,
+    gastos: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.kind} = 'expense' and ${t.status} = 'completed'), 0)::numeric(18,2)`,
+    pendiente: sql<string>`coalesce(sum(${t.amount}) filter (where ${t.status} = 'pending'), 0)::numeric(18,2)`,
+  }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId)).where(donde).groupBy(t.currency).orderBy(t.currency)
+  const total = totales.reduce((s, x) => s + x.n, 0), paginas = Math.max(1, Math.ceil(total / limite)), pagina = Math.min(f.pagina, paginas)
+  const filas = await base(tx).where(donde).orderBy(...orden).limit(limite).offset((pagina - 1) * limite)
+  return { filas, totales, total, pagina, paginas }
+}
+
+/** Pendientes atrasados y de los próximos días, del más urgente al más lejano. */
+export const proximosCompromisos = (tx: Tx, moneda: string, hasta: string, limite = 6) =>
+  base(tx).where(and(isNull(t.deletedAt), eq(t.status, 'pending'), eq(t.currency, moneda), lte(t.occurredOn, hasta))).orderBy(asc(t.occurredOn), asc(t.id)).limit(limite)
+
+export async function verMovimiento(tx: Tx, id: string) {
+  const [m] = await tx.select({
+    ...columnas, accountId: t.accountId, categoryId: t.categoryId, subcategoryId: t.subcategoryId, paymentMethodId: t.paymentMethodId, expenseType: t.expenseType,
+    incomeSource: t.incomeSource, notes: t.notes, transferId: t.transferId, subcategoria: subcategories.name, metodo: paymentMethods.name,
+  }).from(t).innerJoin(accounts, eq(accounts.id, t.accountId)).leftJoin(categories, eq(categories.id, t.categoryId))
+    .leftJoin(subcategories, eq(subcategories.id, t.subcategoryId)).leftJoin(paymentMethods, eq(paymentMethods.id, t.paymentMethodId))
+    .where(and(eq(t.id, id), isNull(t.deletedAt)))
+  if (!m) return null
+  const adjuntos = await tx.select({ id: transactionAttachments.id, fileName: transactionAttachments.fileName, sizeBytes: transactionAttachments.sizeBytes })
+    .from(transactionAttachments).where(eq(transactionAttachments.transactionId, id)).orderBy(asc(transactionAttachments.createdAt))
+  const historial = await tx.select({ id: auditLogs.id, action: auditLogs.action, before: auditLogs.before, after: auditLogs.after, createdAt: auditLogs.createdAt })
+    .from(auditLogs).where(and(eq(auditLogs.tableName, 'transactions'), eq(auditLogs.recordId, id))).orderBy(desc(auditLogs.createdAt)).limit(30)
+  const [tr] = m.transferId ? await tx.select().from(transfers).where(eq(transfers.id, m.transferId)) : []
+  return { ...m, adjuntos, historial, transferencia: tr ?? null }
+}

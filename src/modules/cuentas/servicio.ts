@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { asc, eq, ne, and } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Tx } from '../../db/con-usuario.ts'
 import { accounts, transactions } from '../../db/schema.ts'
 import type { NuevaCuenta } from './esquema.ts'
+import { ErrorDeUso } from '../../lib/error-de-uso.ts'
 
 /** Crea la cuenta y su saldo inicial como movimiento de apertura, en la misma transacción. */
 export async function crearCuenta(tx: Tx, userId: string, { openingBalance, ...datos }: NuevaCuenta) {
@@ -18,8 +19,30 @@ export async function crearCuenta(tx: Tx, userId: string, { openingBalance, ...d
   return cuenta.id
 }
 
+const columnas = {
+  id: accounts.id, name: accounts.name, institution: accounts.institution, type: accounts.type, currency: accounts.currency, description: accounts.description,
+  currentBalance: accounts.currentBalance, openedOn: accounts.openedOn, status: accounts.status, allowNegative: accounts.allowNegative, isDemo: accounts.isDemo,
+}
 export const listarCuentas = (tx: Tx) =>
-  tx.select({
-    id: accounts.id, name: accounts.name, institution: accounts.institution, type: accounts.type, currency: accounts.currency,
-    currentBalance: accounts.currentBalance, openedOn: accounts.openedOn, status: accounts.status,
-  }).from(accounts).where(and(eq(accounts.isLiability, false), ne(accounts.status, 'closed'))).orderBy(asc(accounts.name))
+  tx.select(columnas).from(accounts).where(eq(accounts.isLiability, false)).orderBy(asc(accounts.status), asc(accounts.name))
+export const verCuenta = async (tx: Tx, id: string) =>
+  (await tx.select(columnas).from(accounts).where(and(eq(accounts.id, id), eq(accounts.isLiability, false))))[0] ?? null
+
+export async function editarCuenta(tx: Tx, id: string, v: { name: string; institution: string | null; description: string | null; allowNegative: boolean; status: 'active' | 'inactive' | 'closed' }) {
+  const filas = await tx.update(accounts).set(v).where(eq(accounts.id, id)).returning({ id: accounts.id })
+  if (!filas.length) throw new ErrorDeUso('Esa cuenta ya no existe.')
+}
+
+/** Lleva el saldo al valor real con un movimiento de ajuste documentado. Devuelve false si ya coincidía. */
+export async function ajustarSaldo(tx: Tx, userId: string, id: string, clave: string, real: string, motivo: string, hoy: string) {
+  const [c] = await tx.select({ currency: accounts.currency, dif: sql<string>`(${real}::numeric - ${accounts.currentBalance})::numeric(18,2)` }).from(accounts).where(eq(accounts.id, id)).for('update')
+  if (!c) throw new ErrorDeUso('Esa cuenta ya no existe.')
+  const [previo] = await tx.select({ id: transactions.id }).from(transactions).where(eq(transactions.idempotencyKey, clave))
+  if (previo) return true
+  if (Number(c.dif) === 0) return false
+  await tx.insert(transactions).values({
+    userId, accountId: id, currency: c.currency, kind: 'adjustment', direction: c.dif.startsWith('-') ? -1 : 1, amount: c.dif.replace('-', ''),
+    status: 'completed', occurredOn: hoy, description: 'Ajuste de saldo', notes: motivo, idempotencyKey: clave,
+  })
+  return true
+}

@@ -1,22 +1,24 @@
 import { z } from 'zod'
-import { esFecha } from '../../lib/fechas.ts'
-import { leerDinero } from '../../lib/dinero.ts'
+import { fecha, obligatorio, saldo, textoOpcional } from '../../lib/formulario.ts'
 
 export const TIPOS_CUENTA = { cash: 'Efectivo', checking: 'Cuenta corriente', savings: 'Cuenta de ahorro', bank: 'Banco', wallet: 'Billetera digital', other: 'Otra' } as const
 export const MONEDAS = { DOP: 'Peso dominicano (RD$)', USD: 'Dólar (US$)', EUR: 'Euro (€)' } as const
 const claves = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]]
 
+const datos = {
+  name: obligatorio(80, 'Escribe un nombre.'),
+  institution: textoOpcional(80),
+  description: textoOpcional(300),
+  allowNegative: z.literal('on').optional().transform((v) => v === 'on'),
+}
 export const nuevaCuenta = z.object({
-  name: z.string().trim().min(1, 'Escribe un nombre.').max(80, 'Usa 80 caracteres o menos.'),
-  institution: z.string().trim().max(80, 'Usa 80 caracteres o menos.').transform((v) => v || null),
+  ...datos,
   type: z.enum(claves(TIPOS_CUENTA), 'Elige un tipo de cuenta.'),
   currency: z.enum(claves(MONEDAS), 'Elige una moneda.'),
-  openingBalance: z.string().transform((v, ctx) => {
-    const m = leerDinero(v.trim() || '0')
-    if (m === null) { ctx.addIssue({ code: 'custom', message: 'Escribe un monto como 15,250.00.' }); return z.NEVER }
-    return m
-  }),
-  openedOn: z.string().refine(esFecha, 'Elige una fecha válida.'),
-  allowNegative: z.boolean(),
+  openingBalance: saldo,
+  openedOn: fecha,
 })
 export type NuevaCuenta = z.output<typeof nuevaCuenta>
+export const cambiosCuenta = z.object({ ...datos, status: z.enum(['active', 'inactive', 'closed']) })
+export const ESTADOS_CUENTA = { active: 'Activa', inactive: 'Inactiva', closed: 'Cerrada' } as const
+export const ajuste = z.object({ real: saldo, motivo: obligatorio(300, 'Explica el motivo del ajuste.').min(5, 'Explica el motivo con al menos 5 caracteres.') })

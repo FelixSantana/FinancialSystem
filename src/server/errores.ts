@@ -1,3 +1,5 @@
+import { ErrorDeUso } from '../lib/error-de-uso.ts'
+
 // Traduce errores de PostgreSQL a mensajes útiles. Lo desconocido se registra en el
 // servidor y a la persona solo le llega un texto genérico.
 const MENSAJES: Record<string, string> = {
@@ -16,6 +18,8 @@ const MENSAJES: Record<string, string> = {
 const UNICOS: Record<string, string> = {
   accounts_name_uq: 'Ya tienes una cuenta con ese nombre.',
   categories_name_uq: 'Ya tienes una categoría con ese nombre.',
+  subcategories_name_uq: 'Esa categoría ya tiene una subcategoría con ese nombre.',
+  payment_methods_name_uq: 'Ya tienes un método de pago con ese nombre.',
 }
 
 export function codigoPg(e: unknown): { code?: string; constraint?: string } {
@@ -25,6 +29,7 @@ export function codigoPg(e: unknown): { code?: string; constraint?: string } {
 }
 
 export function mensajeDeError(e: unknown): string {
+  if (e instanceof ErrorDeUso) return e.message
   const { code, constraint } = codigoPg(e)
   const m = (code && MENSAJES[code]) || (code === '23505' && constraint && UNICOS[constraint])
   if (m) return m

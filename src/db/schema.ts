@@ -6,13 +6,14 @@
 //    drizzle/0001_reglas_financieras.sql.
 import { sql } from 'drizzle-orm'
 import {
-  boolean, char, check, date, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable,
+  boolean, char, check, customType, date, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable,
   primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core'
 import { user as authUser } from './auth-schema.ts'
 
 const dinero = (nombre: string) => numeric(nombre, { precision: 18, scale: 2 })
 const instante = (nombre: string) => timestamp(nombre, { withTimezone: true })
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 const id = () => uuid('id').primaryKey().defaultRandom()
 const dueno = () => text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' })
 const tiempos = () => ({
@@ -259,15 +260,17 @@ export const transactionAttachments = pgTable('transaction_attachments', {
   id: id(),
   userId: dueno(),
   transactionId: uuid('transaction_id').notNull(),
-  storageKey: text('storage_key').notNull().unique(),
   fileName: text('file_name').notNull(),
   mimeType: text('mime_type').notNull(),
   sizeBytes: integer('size_bytes').notNull(),
   sha256: char('sha256', { length: 64 }).notNull(),
+  // En la base y no en un almacén externo: lo protege la misma RLS que al movimiento.
+  content: bytea('content').notNull(),
   createdAt: instante('created_at').notNull().defaultNow(),
 }, (t) => [
   foreignKey({ name: 'attachments_transaction_fk', columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
-  check('attachments_valid', sql`${t.mimeType} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp') and ${t.sizeBytes} between 1 and 10485760`),
+  check('attachments_valid', sql`${t.mimeType} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp') and ${t.sizeBytes} between 1 and 4194304 and octet_length(${t.content}) = ${t.sizeBytes}`),
+  index('attachments_transaction_idx').on(t.transactionId),
 ])
 
 // Extiende una cuenta de tipo credit_card. Consumos y pagos viven en el libro y se

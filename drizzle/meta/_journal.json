@@ -15,6 +15,27 @@
       "when": 1798753745219,
       "tag": "0001_reglas_financieras",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798754303763,
+      "tag": "0002_adjuntos_sin_almacen",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798754304267,
+      "tag": "0003_adjuntos_en_base",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798754304742,
+      "tag": "0004_nucleo_financiero",
+      "breakpoints": true
     }
   ]
 }

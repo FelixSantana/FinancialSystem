@@ -28,7 +28,7 @@ beforeEach(async () => { ana = await usuario(); beto = await usuario() })
 const como = <T>(u: string, fn: (tx: Tx) => Promise<T>) => conUsuario(db, u, fn)
 const falla = async (p: Promise<unknown>) => { try { await p } catch (e) { return codigoPg(e).code ?? 'sin-codigo' } return 'sin-error' }
 const cuenta = (u: string, saldo = '1000.00', extra: Partial<{ currency: 'DOP' | 'USD' | 'EUR'; allowNegative: boolean; name: string }> = {}) =>
-  como(u, (tx) => crearCuenta(tx, u, { name: randomUUID(), institution: null, type: 'bank', currency: 'DOP', openedOn: INICIO, allowNegative: false, openingBalance: saldo, ...extra }))
+  como(u, (tx) => crearCuenta(tx, u, { name: randomUUID(), institution: null, description: null, type: 'bank', currency: 'DOP', openedOn: INICIO, allowNegative: false, openingBalance: saldo, ...extra }))
 const pasivo = (u: string, type: 'credit_card' | 'loan', debe?: string) => como(u, async (tx) => {
   const [c] = await tx.insert(s.accounts).values({ userId: u, name: randomUUID(), type, openedOn: INICIO }).returning()
   if (debe) await tx.insert(s.transactions).values({ ...base(u, c!.id, 'opening', debe), direction: -1 })
