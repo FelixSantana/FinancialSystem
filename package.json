@@ -1,0 +1,45 @@
+{
+  "name": "finanzas-pro",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "db:up": "docker compose up -d --wait db",
+    "db:roles": "node --env-file-if-exists=.env.local scripts/roles.ts",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:setup": "npm run db:roles && npm run db:migrate"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "better-auth": "^1.7.32",
+    "decimal.js": "^10.6.0",
+    "drizzle-orm": "^0.45.4",
+    "lucide-react": "^1.98.0",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

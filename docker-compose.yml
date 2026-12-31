@@ -1,0 +1,16 @@
+# PostgreSQL para desarrollo local. En producción se usa un servicio administrado.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: finanzas_owner
+      POSTGRES_PASSWORD: owner
+      POSTGRES_DB: finanzas
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["datos:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finanzas_owner -d finanzas"]
+      interval: 2s
+      retries: 20
+volumes:
+  datos:

@@ -1,0 +1,174 @@
+# Finanzas Pro: arquitectura
+
+Documento de la Fase 1. Describe lo que ya está construido y el rumbo de lo que falta; el estado de cada fase está en la sección 5.
+
+## 1. Arquitectura tecnológica
+
+| Capa | Elección | Motivo |
+|---|---|---|
+| Interfaz y servidor | Next.js 16 (App Router), React 19, TypeScript estricto | Páginas y Server Actions en un solo proyecto desplegable en Vercel |
+| Estilos | Tailwind CSS 4, Inter, Lucide | La paleta pedida vive como variables en `src/app/globals.css` |
+| Gráficos | Recharts (desde la Fase 2) | Según el alcance |
+| Base de datos | PostgreSQL 16 | `NUMERIC`, transacciones, RLS y triggers |
+| Acceso a datos | Drizzle ORM y migraciones SQL | Consultas tipadas sin esconder el SQL, necesario para RLS y triggers |
+| Autenticación | Better Auth, sesiones en PostgreSQL | Ver decisión 1 |
+| Validación | Zod en el servidor, más restricciones en la base | Dos barreras independientes |
+| Pruebas | Vitest contra PostgreSQL real | Las reglas viven en la base: simularla no probaría nada |
+
+### Decisiones
+
+1. **Better Auth en lugar de Supabase Auth.** El alcance admite una solución equivalente. Funciona igual en Supabase, Neon o un PostgreSQL local, y permite probar sesiones y aislamiento sin un servicio externo. Coste: el correo para recuperar contraseña hay que conectarlo aparte.
+2. **Un solo libro de movimientos.** Efectivo, bancos, tarjetas y préstamos son cuentas; las dos últimas son pasivos con saldo negativo mientras se deba. Todo cambio de dinero es una fila de `transactions`. Así el pago de una tarjeta es una transferencia y no puede contarse como gasto por segunda vez.
+3. **El saldo guardado solo lo cambia un trigger**, en la misma transacción que el movimiento. El rol de la aplicación no tiene permiso para escribir esa columna. La vista `account_balance_drift` compara saldo y libro, y debe estar siempre vacía.
+4. **Tres roles de base de datos.** `finanzas_owner` migra; `finanzas_app` usa los datos financieros sujeto a RLS; `finanzas_auth` solo ve credenciales y sesiones.
+5. **Claves foráneas compuestas `(user_id, id)`.** PostgreSQL no aplica RLS al comprobar claves foráneas. Con una clave simple se podría enlazar una cuenta ajena conociendo su identificador.
+6. **Eliminar es anular.** Los movimientos se marcan con `deleted_at`, el saldo se revierte y `audit_logs` guarda el antes y el después. La aplicación no tiene permiso `DELETE` sobre el historial.
+7. **Fechas financieras como `DATE`**, calculadas en `America/Santo_Domingo`. Los instantes técnicos son `TIMESTAMPTZ`.
+8. **`credit_card_transactions` es una vista**, no una tabla: duplicar los consumos permitiría que las dos copias se contradijeran.
+
+## 2. Módulos y dependencias
+
+```mermaid
+flowchart TD
+  Acceso[Autenticación] --> Nucleo
+  subgraph Nucleo[Núcleo financiero]
+    Cuentas --> Libro[Libro de movimientos]
+    Categorias[Categorías] --> Libro
+    Libro --> Transferencias
+  end
+  Nucleo --> Programaciones
+  Nucleo --> Tarjetas
+  Nucleo --> Deudas
+  Nucleo --> Presupuestos
+  Nucleo --> Metas[Metas de ahorro]
+  Programaciones --> Calendario
+  Tarjetas --> Calendario
+  Deudas --> Calendario
+  Programaciones --> Proyeccion[Proyección]
+  Tarjetas --> Proyeccion
+  Deudas --> Proyeccion
+  Programaciones --> Avisos[Notificaciones]
+  Tarjetas --> Avisos
+  Deudas --> Avisos
+  Presupuestos --> Avisos
+  Nucleo --> Reportes
+  Proyeccion --> Inicio[Dashboard]
+  Reportes --> Inicio
+  Reportes --> Exportar[Excel, CSV, PDF]
+```
+
+Recorrido de una operación: formulario, Server Action, `exigirUsuario()`, validación con Zod, `conUsuario()` (abre la transacción y fija el usuario), servicio del módulo, restricciones y triggers, confirmación.
+
+## 3. Modelo de datos
+
+```mermaid
+erDiagram
+  users ||--o{ accounts : tiene
+  users ||--o{ categories : define
+  categories ||--o{ subcategories : agrupa
+  accounts ||--o{ transactions : registra
+  categories ||--o{ transactions : clasifica
+  transfers ||--|{ transactions : "genera dos"
+  accounts ||--o| credit_cards : "si es tarjeta"
+  accounts ||--o| debts : "si es préstamo"
+  debts ||--o{ debt_payments : recibe
+  transfers ||--o| debt_payments : "capital"
+  recurring_rules ||--o{ scheduled_occurrences : genera
+  scheduled_occurrences ||--o| transactions : "se ejecuta como"
+  transactions ||--o{ transaction_attachments : adjunta
+  categories ||--o{ budgets : limita
+  accounts ||--o{ savings_goals : guarda
+  savings_goals ||--o{ savings_contributions : recibe
+  transfers ||--o| savings_contributions : "si vino de otra cuenta"
+  users ||--o{ notifications : recibe
+  users ||--o{ audit_logs : deja
+```
+
+Columnas, claves, índices y restricciones están en [`src/db/schema.ts`](../src/db/schema.ts). Triggers, políticas y permisos, en [`drizzle/0001_reglas_financieras.sql`](../drizzle/0001_reglas_financieras.sql). También existen `currencies`, `exchange_rates` y `payment_methods`, y las tablas de credenciales en el esquema `auth`.
+
+### Reglas que la base garantiza
+
+| Regla | Mecanismo |
+|---|---|
+| Un pendiente no mueve el saldo | El trigger solo suma movimientos `completed` |
+| Una transferencia tiene dos patas iguales | Trigger diferido al confirmar |
+| No se duplica una ocurrencia | Único `(rule_id, due_on)`, y un solo movimiento vivo por ocurrencia |
+| No se duplica una operación reenviada | Único `(user_id, idempotency_key)` |
+| No hay saldo negativo sin permiso | `allow_negative` por cuenta |
+| No se paga más de lo que se debe en un préstamo | Trigger de saldo |
+| Un ajuste lleva motivo | Restricción `CHECK` |
+| Nada se ejecuta con fecha futura | Trigger, con la zona horaria del usuario |
+
+### Qué significa cada saldo
+
+| Concepto | Cálculo |
+|---|---|
+| Contable | Suma de efectivo y bancos hoy |
+| Apartado | Aportes a metas activas o pausadas |
+| Comprometido | Gastos pendientes de esas cuentas hasta la fecha de corte, atrasados incluidos |
+| Disponible | Contable menos apartado menos comprometido |
+| Proyectado | Contable más ingresos esperados menos comprometido. Es una estimación |
+
+No se suman monedas distintas: cada una tiene su propio renglón. Hoy el comprometido no incluye el balance de las tarjetas ni las cuotas de préstamos; se incorporan en las Fases 5 y 6, y mientras tanto la deuda se devuelve aparte como `owed`.
+
+**Cuotas de préstamos:** el capital reduce la deuda y no es gasto; solo el interés lo es. En los reportes, las cuotas completas aparecerán en el flujo de caja.
+
+## 4. Estructura de carpetas
+
+```
+docs/                 Arquitectura y decisiones
+drizzle/              Migraciones SQL, en orden
+scripts/              Creación de roles y migración
+src/app/              Rutas: (acceso) públicas, (app) privadas, api/auth
+src/components/       Componentes de interfaz
+src/db/               Esquema y conUsuario(), la única puerta a los datos
+src/lib/              Dinero y fechas, sin dependencias del servidor
+src/modules/<módulo>/ esquema.ts (validación), servicio.ts (reglas), acciones.ts (Server Actions)
+src/server/           Entorno, sesión, conexión y errores; nunca llega al navegador
+tests/                unidad/ e integracion/ (PostgreSQL real)
+```
+
+Tablas y columnas en inglés, como en el alcance; interfaz, archivos y mensajes en español.
+
+## 5. Plan de desarrollo
+
+| Fase | Contenido | Se da por terminada cuando | Estado |
+|---|---|---|---|
+| 1. Arquitectura | Base de datos, seguridad, autenticación, reglas | Las reglas pasan pruebas contra PostgreSQL | Hecha |
+| 2. Interfaz | Navegación completa, dashboard, modo oscuro | Todo indicador sale de la base | Siguiente. Existe una base: acceso, Inicio y Cuentas |
+| 3. Núcleo | Ingresos, gastos, movimientos, transferencias, categorías, adjuntos | Registrar un gasto toma segundos y los saldos cuadran | Base de datos lista |
+| 4. Automatización | Programaciones, calendario, notificaciones | Meses de 28 a 31 días y bisiestos probados, sin duplicados | Tablas listas |
+| 5. Administración | Tarjetas, deudas, presupuestos, metas | Ningún pago se cuenta dos veces | Tablas y reglas básicas listas |
+| 6. Inteligencia | Reportes, proyección con escenarios, exportaciones | Los totales coinciden con el libro | Pendiente |
+| 7. Producción | Despliegue, correo, copias de seguridad, CSP estricta, revisión de seguridad | Criterios de aceptación de la sección 26 | Pendiente |
+
+Las Fases 2 y 3 conviene hacerlas entrelazadas: un dashboard solo puede mostrar datos reales si se pueden registrar ingresos y gastos.
+
+## 6. Riesgos
+
+### Financieros
+
+| Riesgo | Prevención | Estado |
+|---|---|---|
+| Contar dos veces el pago de una tarjeta | El pago es transferencia, nunca gasto | Probado |
+| Saldos corruptos por operaciones simultáneas | Actualización atómica y bloqueo en orden fijo | Probado |
+| Errores de redondeo | `NUMERIC(18,2)`; en TypeScript, texto o Decimal | Probado |
+| Presentar dinero esperado como disponible | Conceptos separados desde la base | Probado |
+| Un cobro del día 31 que se desplaza después de febrero | `anchor_day` conserva el día original | Diseñado, Fase 4 |
+| Mezclar monedas en un total | Resumen por moneda; tasas con fecha | Resumen probado; conversión en Fase 6 |
+| Una programación editada reescribe el pasado | Lo ejecutado es un movimiento independiente | Diseñado, Fase 4 |
+
+### Técnicos
+
+| Riesgo | Prevención | Estado |
+|---|---|---|
+| Ver datos de otro usuario | RLS, claves compuestas y roles separados | Probado |
+| Una tabla nueva sin RLS | Una prueba falla si falta la política | Probado |
+| Identidad que queda en una conexión reutilizada | Usuario fijado solo durante la transacción | Probado |
+| Desconocidos que se registran en la app publicada | `ALLOWED_EMAILS`; sin ella, solo se admite registro en localhost | Comprobado |
+| Fuerza bruta contra la contraseña | Límite de intentos guardado en la base | Comprobado |
+| Perder el acceso por olvidar la contraseña | Requiere un proveedor de correo | **Abierto**, Fase 7 |
+| Adjuntos privados accesibles por enlace | Almacenamiento privado y descarga autorizada | Diseñado, Fase 3 |
+| Pérdida de datos | Copias del proveedor y exportación propia | Pendiente, Fase 7 |
+
+`npm audit` señala avisos moderados en `drizzle-kit`, a través de una versión antigua de esbuild. Es una herramienta de desarrollo que no se ejecuta en producción.

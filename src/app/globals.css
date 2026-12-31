@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-marino: #142b52;
+  --color-marino-claro: #21406f;
+  --color-azul: #2563eb;
+  --color-azul-oscuro: #1d4fc4;
+  --color-ingreso: #16a36a;
+  --color-ingreso-texto: #0e7a4e;
+  --color-gasto: #e5484d;
+  --color-gasto-texto: #c02d33;
+  --color-fondo: #f5f7fb;
+  --color-borde: #dfe4ee;
+  --color-tinta: #17223b;
+  --color-tenue: #56617a;
+}
+@layer base {
+  html { color-scheme: light; }
+  body { @apply bg-fondo text-tinta antialiased; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-azul); outline-offset: 2px; }
+}
+@layer components {
+  .panel { @apply rounded-xl border border-borde bg-white shadow-sm; }
+  .campo { @apply mt-1.5 h-11 w-full rounded-lg border border-[#8792aa] bg-white px-3 text-base aria-invalid:border-gasto-texto; }
+  .boton { @apply inline-flex h-11 items-center justify-center rounded-lg bg-azul px-5 font-semibold text-white hover:bg-azul-oscuro disabled:opacity-60; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
