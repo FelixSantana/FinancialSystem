@@ -16,6 +16,5 @@ El registro está abierto y es directo. Hasta terminar esto, nadie comprueba que
 
 ## Antes de anunciarlo a desconocidos
 
-- [ ] Permitir que cada persona elimine su cuenta y todos sus datos.
 - [ ] Publicar términos de uso y política de privacidad.
 - [ ] Revisar los planes: la base gratuita admite 1 GB entre todos (cada cuenta puede usar hasta 50 MB en comprobantes) y Resend limita los correos por día. El plan gratuito de Vercel es solo para uso personal, no comercial.

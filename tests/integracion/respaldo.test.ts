@@ -7,10 +7,10 @@ import { cargarDemo } from '../../src/modules/demo/servicio.ts'
 import { sincronizar } from '../../src/modules/programaciones/servicio.ts'
 import { exportarDatos, restaurarDatos } from '../../src/modules/respaldo/servicio.ts'
 import { resumenFinanciero } from '../../src/modules/resumen/servicio.ts'
-import { actividad, registrarSuceso, restauracionBloqueada } from '../../src/modules/seguridad/servicio.ts'
+import { actividad, eliminarCuenta, registrarSuceso, intentosAgotados } from '../../src/modules/seguridad/servicio.ts'
 import { abrir, falla } from '../apoyo.ts'
 
-const { como, cuenta, usuario, sinDeriva, dueno, cerrar } = abrir(), HOY = hoyEn()
+const { como, cuenta, usuario, sinDeriva, dueno, pool, cerrar } = abrir(), HOY = hoyEn()
 let ana: string, copia: string
 const exportar = (u = ana) => como(u, exportarDatos), restaurar = (t: string, u = ana) => como(u, (tx) => restaurarDatos(tx, t))
 const igual = (t: string) => { const { creado, ...r } = JSON.parse(t); return r }
@@ -79,8 +79,21 @@ describe('copia de seguridad', () => {
 })
 describe('registro de seguridad', () => {
   test('guarda sucesos propios y limita los intentos', async () => {
-    const u = await usuario(), beto = await usuario(); for (let i = 0; i < 4; i++) await como(u, (tx) => registrarSuceso(tx, 'restore_denied')); expect(await como(u, restauracionBloqueada)).toBe(false); await como(u, (tx) => registrarSuceso(tx, 'restore_denied'))
-    expect(await como(u, restauracionBloqueada)).toBe(true); expect(await como(beto, restauracionBloqueada)).toBe(false); expect((await como(u, (tx) => actividad(tx, 'America/Santo_Domingo')))[0]!.texto).toMatch(/contraseña incorrecta/)
+    const u = await usuario(), beto = await usuario(); for (let i = 0; i < 4; i++) await como(u, (tx) => registrarSuceso(tx, 'restore_denied')); expect(await como(u, intentosAgotados)).toBe(false); await como(u, (tx) => registrarSuceso(tx, 'restore_denied'))
+    expect(await como(u, intentosAgotados)).toBe(true); expect(await como(beto, intentosAgotados)).toBe(false); expect((await como(u, (tx) => actividad(tx, 'America/Santo_Domingo')))[0]!.texto).toMatch(/contraseña incorrecta/)
     expect(await falla(como(u, (tx) => tx.execute(sql`select log_security_event('otra')`)))).toBe('22023'); expect(await falla(como(u, (tx) => tx.execute(sql`insert into audit_logs (user_id, table_name, record_id, action) values (${u}, 'x', 'x', 'x')`)))).toBe('42501')
   })
+})
+describe('eliminar la cuenta', () => {
+  test('no deja nada de quien la elimina, ni toca a los demás', async () => {
+    const u = await usuario(), beto = await usuario(); await como(u, (tx) => cargarDemo(tx, u, HOY)); await como(u, (tx) => sincronizar(tx, u, HOY)); await cuenta(u, '500'); await cuenta(beto, '70')
+    await como(u, async (tx) => { const [m] = (await tx.execute<{ id: string }>(sql`select id from transactions where deleted_at is null limit 1`)).rows; await guardarAdjunto(tx, u, m!.id, 'a.pdf', Buffer.from('%PDF-1')); await refrescarAvisos(tx); await registrarSuceso(tx, 'delete_denied') })
+    await dueno.query(`insert into auth.account (id, account_id, provider_id, user_id, password) values ($1, $1, 'credential', $1, 'x')`, [u])
+    const suyo = igual(await exportar(beto)); await como(u, eliminarCuenta)
+    // Toda tabla con dueño, también las que se añadan después.
+    const { rows } = await dueno.query(`select table_schema || '.' || quote_ident(table_name) as t, column_name as c from information_schema.columns join pg_tables on schemaname = table_schema and tablename = table_name where table_schema in ('public', 'auth') and column_name = 'user_id'`); expect(rows.length).toBeGreaterThan(18)
+    for (const { t, c } of [...rows, { t: 'users', c: 'id' }, { t: 'auth."user"', c: 'id' }]) expect([t, (await dueno.query(`select count(*)::int as n from ${t} where ${c} = $1`, [u])).rows[0].n]).toEqual([t, 0])
+    expect(igual(await exportar(beto))).toEqual(suyo); expect(await sinDeriva()).toEqual([]); expect(await falla(como(u, eliminarCuenta))).toBe('42501')
+  })
+  test('sin identificarse no borra nada', async () => { const antes = (await dueno.query('select count(*)::int as n from users')).rows[0].n; expect(await falla(pool.query('select delete_account()'))).toBe('42501'); expect((await dueno.query('select count(*)::int as n from users')).rows[0].n).toBe(antes) })
 })

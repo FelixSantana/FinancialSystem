@@ -1,14 +1,14 @@
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
-import { isAPIError } from 'better-auth/api'
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { ErrorDeUso } from '@/lib/error-de-uso'
 import { formatoFecha } from '@/lib/fechas'
 import { leerAdjunto } from '@/modules/adjuntos/servicio'
 import { comprobantesDe, exportarDatos, restaurarDatos, rutaComprobante } from '@/modules/respaldo/servicio'
-import { registrarSuceso, restauracionBloqueada } from '@/modules/seguridad/servicio'
+import { registrarSuceso } from '@/modules/seguridad/servicio'
 import { escribir } from '@/server/accion'
-import { auth, sesion } from '@/server/auth'
+import { sesion } from '@/server/auth'
+import { fallaClave } from '@/server/clave'
 import { contexto } from '@/server/contexto'
 import { conUsuario } from '@/server/db'
 import { entorno } from '@/server/entorno'
@@ -53,12 +53,8 @@ export async function POST(peticion: Request) {
   if (Number(peticion.headers.get('content-length') ?? Infinity) > MAX_ENVIO + 20_000) return no('La copia es demasiado grande para restaurarla desde aquí.', 413)
   const d = await peticion.formData().catch(() => null), clave = d?.get('password'), archivo = d?.get('datos')
   if (typeof clave !== 'string' || !clave || clave.length > 128 || !(archivo instanceof File)) return no('Elige la copia y escribe tu contraseña.', 400)
-  if (await conUsuario(s.user.id, restauracionBloqueada)) return no('Demasiados intentos. Espera 15 minutos.', 429)
-  try { await auth().api.verifyPassword({ body: { password: clave }, headers: peticion.headers }) } catch (e) {
-    if (!isAPIError(e)) return no(mensajeDeError(e), 500)
-    await conUsuario(s.user.id, (tx) => registrarSuceso(tx, 'restore_denied'))
-    return no('La contraseña no es correcta.', 403)
-  }
+  const falla = await fallaClave(s.user.id, clave, peticion.headers, 'restore_denied')
+  if (falla) return no(falla.error, falla.status)
   let texto: string
   try { texto = new TextDecoder('utf-8', { fatal: true }).decode(await descomprimir(Buffer.from(await archivo.arrayBuffer()), { maxOutputLength: MAX_DATOS })) } catch { return no('El archivo no es una copia de seguridad de Finanzas Pro.', 400) }
   const r = await escribir(async (tx) => {

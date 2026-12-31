@@ -40,6 +40,7 @@ Describe lo que ya está construido y el rumbo de lo que falta; el estado de cad
 21. **La fecha siempre se muestra como DD/MM/YYYY**, el formato que pide el alcance. La moneda principal y la zona horaria sí se eligen en Configuración.
 22. **El registro se abre con `OPEN_REGISTRATION=true`**. Sin proveedor de correo el registro es directo, por decisión del dueño: nadie comprueba que la dirección sea de quien la escribe ni se puede recuperar la contraseña. Al configurar el correo, la confirmación se activa sola. Con ella, registrar un correo que ya existe responde igual que uno nuevo y avisa solo a su dueño; restablecer la contraseña por correo confirma la dirección y anula la que hubiera puesto otra persona.
 23. **Cada cuenta tiene hasta 50 MB de comprobantes**, porque todas comparten el espacio de la base.
+24. **Eliminar la cuenta borra de verdad**, credenciales y auditoría incluidas (`delete_account()`). Pide la contraseña y no recibe a quién borrar: solo puede ser quien está identificado. Las copias del proveedor conservan lo borrado hasta que vence su plazo.
 
 ## 2. Módulos y dependencias
 

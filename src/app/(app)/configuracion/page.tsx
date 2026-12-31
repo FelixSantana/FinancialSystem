@@ -1,4 +1,5 @@
 import { Catalogos, Demostracion, Preferencias } from '@/components/configuracion'
+import { EliminarCuenta } from '@/components/eliminar-cuenta'
 import { Respaldo } from '@/components/respaldo'
 import { Seguridad } from '@/components/seguridad'
 import { Tasas } from '@/components/tasas'
@@ -19,5 +20,5 @@ export default async function Configuracion() {
   return <div className="grid gap-6"><h1 className="text-2xl font-bold">Configuración</h1><div className="grid items-start gap-6 md:grid-cols-2">
     <div className="grid gap-6"><Preferencias nombre={perfil.displayName} tema={perfil.theme} avisos={perfil.reminderDays} moneda={perfil.baseCurrency} zona={perfil.timeZone as Zona} /><Tasas base={perfil.baseCurrency} tasas={tasas} hoy={hoy} /></div>
     <div className="grid gap-6"><Seguridad correo={usuario.email} sesiones={sesiones} sucesos={sucesos} /><Respaldo /><Demostracion cargada={catalogo.cuentas.some((c) => c.isDemo)} /></div>
-  </div><Catalogos catalogo={catalogo} /></div>
+  </div><Catalogos catalogo={catalogo} /><EliminarCuenta /></div>
 }
